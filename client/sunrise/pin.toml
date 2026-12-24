@@ -1,0 +1,142 @@
+# Official 26.3 native SDK, nightly-2026-11-20. Recheck every override on a new pin.
+game = "26.3"
+sunrise = "94256510f74e6843754e0a93fd9e4da7e45b1056"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+mixins_patch_sha256 = "c4a46bf9564e024727ff7c1661bdab68336971aa00e663e2c0ad54431dbd92d7"
+
+# No decoration replay, per-particle push or move_self hook on the stock SDK.
+# Leave the client identity, names and resource-pack handshake alone.
+skip_modules = [
+    "client_spoofer", "streamer_mode", "streamer_names", "session", "mod_rows",
+    "ore_sim_source", "seedcracker", "seedcracker_world", "seedcracker_version",
+    "seedcracker_mth", "seedcracker_lcg", "seedcracker_sha256", "seedcracker_rand",
+    "seedcracker_seeds", "seedcracker_dimension", "seedcracker_biome",
+    "seedcracker_worldgen_random", "seedcracker_feature", "seedcracker_features",
+    "seedcracker_cracker_data", "seedcracker_cracker_storage", "seedcracker_cracker_time_machine",
+    "seedcracker_config", "seedcracker_lang", "seedcracker_database", "seedcracker_level",
+    "seedcracker_finder_piece", "seedcracker_finder_structures", "seedcracker_finder", "seedcracker_finders",
+]
+skip_mixins = [
+    "particle-push", "speed_move", "legacy_speed_jump", "seedcracker_incoming_boundary",
+    "client_brand", "fake_pack", "streamer_chat", "streamer_name_tag",
+    "streamer_title", "streamer_action_bar", "streamer_boss_bars", "streamer_tooltip",
+]
+skip_sources = ["src/client_brand.rs"]
+
+# A different owner or name with the same hook and bindings.
+[targets]
+gui_move_click = "sunrise_client::game::remote::menu_interactions::Game<'_>::remote_menu_ops"
+gui_move_throw = "sunrise_client::game::remote::menu_interactions::Game<'_>::remote_throw"
+gui_move_quick_move = "sunrise_client::game::remote::menu_interactions::Game<'_>::remote_quick_move_all"
+gui_move_server_menu = "sunrise_client::game::remote::menu_interactions::Game<'_>::remote_menu_state"
+portal_before = "sunrise_client::game::render_tick::Game<'_>::tick_particles"
+portal_after = "sunrise_client::game::render_tick::Game<'_>::tick_particles"
+sent_look = "sunrise_client::game::remote::Game<'_>::remote_send_state"
+vanish_connect = "sunrise_client::game::remote::connection::Game<'_>::connection_starts"
+chunk_packet = "sunrise_client::game::remote_chunks::ChunkFormat::column"
+block_update = "sunrise_client::game::remote::break_prediction::Game<'_>::server_block"
+debug_chat_signed = "sunrise_client::game::remote::Game<'_>::signed_chat_line"
+
+# Replacing a selector also drops its old ordinal, variable and argument bindings.
+[replace.screen_keys]
+target = "sunrise_client::game::native_hooks::movement_input::Game<'_>::mod_movement_keys"
+kind = "RETURN"
+bindings = [{ name = "value", ty = "sunrise_client::sprint::Keys", value = "$value" }]
+
+[replace.screen_move]
+target = "sunrise_client::game::Game<'_>::sync_player_body"
+kind = "HEAD"
+cancellable = true
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[replace.screen_keys_after]
+target = "sunrise_client::game::passengers::Game<'_>::seat_own_stands"
+kind = "HEAD"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[replace.crosshair_rect]
+target = "sunrise_client::game::pvp::Game<'_>::custom_crosshair"
+kind = "RETURN"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[replace.hunger_bars]
+target = "sunrise_client::game::native_hooks::base::Game<'_>::native_health_hud"
+kind = "RETURN"
+bindings = [
+    { name = "_value", ty = "()", value = "$value" },
+    { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+    { name = "draws", ty = "&mut Option<Vec<sunrise_client::hud_layout::GuiDraw>>", value = "&mut *draws" },
+    { name = "inputs", ty = "&sunrise_client::hud_layout::HealthInputs", value = "inputs" },
+    { name = "wi", ty = "i32", value = "wi" },
+    { name = "hi", ty = "i32", value = "hi" },
+]
+
+[replace.mount_xp]
+target = "sunrise_client::game::mounts::Game<'_>::jumpable_mount"
+kind = "RETURN"
+bindings = [
+    { name = "value", ty = "bool", value = "$value" },
+    { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[replace.equip-hold]
+target = "sunrise_client::game::hand::Game<'_>::tick_hand"
+kind = "HEAD"
+cancellable = true
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+[replace.equip-legacy]
+target = "sunrise_client::game::pvp::Game<'_>::pvp_legacy_look"
+kind = "RETURN"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[extra]]
+id = "crosshair_draw"
+target = "sunrise_client::game::pvp::Game<'_>::draw_custom_crosshair"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/crosshair_draw.rs"
+
+[replace.atmosphere_sync]
+target = "sunrise_client::game::Game<'_>::hud_layers"
+kind = "HEAD"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+# Keep these game-side. Direct hooks under gfx make this SDK emit imports
+# for renderer submodules it does not put in the replacement workspace.
+[replace.atmosphere_stars]
+target = "sunrise_client::game::frame_geometry::Game<'_>::celestial_geometry"
+kind = "HEAD"
+cancellable = true
+bindings = [
+    { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+    { name = "sky", ty = "&sunrise_client::environment::Sky", value = "sky" },
+    { name = "rain", ty = "f32", value = "rain" },
+]
+
+[replace.atmosphere_release]
+target = "sunrise_client::game::packs::Game<'_>::apply_staged_pack"
+kind = "HEAD"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+[[extra]]
+id = "atmosphere_rebuild"
+target = "sunrise_client::game::render_settings::Game<'_>::rebuild_renderer"
+kind = "HEAD"
+helper = "src/mixins/atmosphere_release_hook.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+[[extra]]
+id = "water_opacity"
+target = "sunrise_client_render::sprites::Sprites::finish"
+kind = "HEAD"
+helper = "src/mixins/water_opacity.rs"
+bindings = [{ name = "sprites", ty = "&mut Sprites", value = "&mut *self" }]
+
+[[extra]]
+id = "sunset_relog"
+target = "sunrise_client::game::remote::connection::Game<'_>::follow_retry"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/relog.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]

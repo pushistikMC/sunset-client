@@ -1,0 +1,2863 @@
+[mod]
+id = "sunset"
+version = "2.0.0"
+priority = 100
+
+# It hooks the game's own functions as well as the native hook points, so it
+# builds on this exact Horizon commit (the Nightly it was made for).
+[compatibility]
+horizon_revision = "9f42064c11efe7ef3e5ed2baad7ddc2a3b36eea0"
+
+[[module]]
+id = "baritone_controller"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_baritone"
+source = "baritone.rs"
+
+[[module]]
+id = "movement_owner"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_movement_owner"
+source = "movement_owner.rs"
+
+[[module]]
+id = "baritone_actions"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_baritone_actions"
+source = "baritone_actions.rs"
+
+[[module]]
+id = "baritone_remote"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_baritone_remote"
+source = "baritone_remote.rs"
+
+[[module]]
+id = "baritone_targets"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_baritone_targets"
+source = "baritone_targets.rs"
+
+[[module]]
+id = "baritone_draw"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_baritone_draw"
+source = "baritone_draw.rs"
+
+[[module]]
+id = "gui_move"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_gui_move"
+source = "gui_move.rs"
+
+[[module]]
+id = "gui_move_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_gui_move_policy"
+source = "gui_move_policy.rs"
+
+[[module]]
+id = "gui_move_remote"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_gui_move_remote"
+source = "gui_move_remote.rs"
+visibility = "pub(crate)"
+
+[[injection]]
+id = "gui_move_click"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_menu_ops"
+helper = "gui_move_click_hook.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[injection]]
+id = "gui_move_throw"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_throw"
+helper = "gui_move_action_hook.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[injection]]
+id = "gui_move_quick_move"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_quick_move_all"
+helper = "gui_move_action_hook.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[injection]]
+id = "gui_move_shift"
+kind = "RETURN"
+target = "horizon_client::game::inventory_input::Game<'_>::has_shift_down"
+helper = "gui_move_shift_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "value", ty = "bool", value = "$value" },
+]
+
+[[injection]]
+id = "gui_move_server_menu"
+kind = "HEAD"
+target = "horizon_client::game::remote::Game<'_>::remote_menu_state"
+helper = "gui_move_state_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "container", ty = "i32", value = "container" },
+]
+
+[[injection]]
+id = "gui_move_incoming_boundary"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_client_packet"
+helper = "gui_move_incoming_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "packet", ty = "&horizon_protocol::packets::play::Clientbound", value = "packet" },
+]
+
+[[module]]
+id = "click_clock"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_click_clock"
+source = "click_clock.rs"
+
+[[module]]
+id = "autoclicker"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_autoclicker"
+source = "autoclicker.rs"
+
+[[injection]]
+id = "autoclicker_input"
+kind = "HEAD"
+target = "horizon_client::game::remote::Game<'_>::remote_handle_input"
+helper = "autoclicker_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[module]]
+id = "antibot_state"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_antibot_state"
+source = "antibot_state.rs"
+
+[[module]]
+id = "antibot"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_antibot"
+source = "antibot.rs"
+
+[[injection]]
+id = "antibot_spawn"
+kind = "HEAD"
+target = "horizon_client::game::remote::Game<'_>::spawn_entity"
+helper = "antibot_entity_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "id", ty = "i32", value = "id" },
+]
+
+[[injection]]
+id = "antibot_despawn"
+kind = "HEAD"
+target = "horizon_client::game::remote::removal::Game<'_>::remove_entities"
+helper = "antibot_despawn_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "ids", ty = "&[i32]", value = "ids" },
+]
+
+[[injection]]
+id = "antibot_world"
+kind = "HEAD"
+target = "horizon_client::game::remote::Game<'_>::enter_remote_dimension"
+helper = "antibot_world_hook.rs"
+
+[[module]]
+id = "runtime"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset"
+source = "runtime.rs"
+
+[[module]]
+id = "runtime_module"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_module"
+source = "runtime_module.rs"
+
+[[module]]
+id = "runtime_catalog"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_catalog"
+source = "runtime_catalog.rs"
+
+[[module]]
+id = "runtime_state"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_state"
+source = "runtime_state.rs"
+
+[[module]]
+id = "runtime_config"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_config"
+source = "runtime_config.rs"
+
+[[module]]
+id = "runtime_helpers"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_helpers"
+source = "runtime_helpers.rs"
+
+[[module]]
+id = "runtime_menu"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_menu"
+source = "runtime_menu.rs"
+
+[[module]]
+id = "runtime_tick"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_tick"
+source = "runtime_tick.rs"
+
+[[module]]
+id = "runtime_player"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_player"
+source = "runtime_player.rs"
+
+[[module]]
+id = "runtime_inventory"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_inventory"
+source = "runtime_inventory.rs"
+
+[[module]]
+id = "runtime_world"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_world"
+source = "runtime_world.rs"
+
+[[module]]
+id = "runtime_movement"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_movement"
+source = "runtime_movement.rs"
+
+[[module]]
+id = "runtime_combat"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_combat"
+source = "runtime_combat.rs"
+
+[[module]]
+id = "runtime_packets"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_packets"
+source = "runtime_packets.rs"
+
+[[module]]
+id = "runtime_commands"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_commands"
+source = "runtime_commands.rs"
+
+[[module]]
+id = "runtime_draw"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_draw"
+source = "runtime_draw.rs"
+
+[[module]]
+id = "runtime_hud"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_hud"
+source = "runtime_hud.rs"
+
+[[module]]
+id = "runtime_overlays"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_overlays"
+source = "runtime_overlays.rs"
+
+[[module]]
+id = "runtime_gui"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_gui"
+source = "runtime_gui.rs"
+
+[[module]]
+id = "runtime_gui_input"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_gui_input"
+source = "runtime_gui_input.rs"
+
+[[module]]
+id = "runtime_gui_draw"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_gui_draw"
+source = "runtime_gui_draw.rs"
+
+[[module]]
+id = "runtime_tests"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_runtime_tests"
+source = "runtime_tests.rs"
+
+[[module]]
+id = "movement"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_movement"
+source = "movement.rs"
+
+[[module]]
+id = "legacy_speed"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_legacy_speed"
+source = "legacy_speed.rs"
+
+[[module]]
+id = "autoblock"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_autoblock"
+source = "autoblock.rs"
+
+[[module]]
+id = "rotation"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_rotation"
+source = "rotation.rs"
+
+[[module]]
+id = "util"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_util"
+source = "util.rs"
+
+[[module]]
+id = "bind_state"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_bind_state"
+source = "bind_state.rs"
+
+[[module]]
+id = "text_edit"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_text_edit"
+source = "text_edit.rs"
+
+[[module]]
+id = "dashboard"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_dashboard"
+source = "dashboard.rs"
+
+[[module]]
+id = "smooth"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_smooth"
+source = "smooth.rs"
+
+[[module]]
+id = "picker"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_picker"
+source = "picker.rs"
+
+[[module]]
+id = "profiles"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_profiles"
+source = "profiles.rs"
+
+[[module]]
+id = "profile_menu"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_profile_menu"
+source = "profile_menu.rs"
+
+[[module]]
+id = "combat"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_combat"
+source = "combat.rs"
+
+[[module]]
+id = "player"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_player"
+source = "player.rs"
+
+[[module]]
+id = "vehicle"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_vehicle"
+source = "vehicle.rs"
+
+[[module]]
+id = "world"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_world"
+source = "world.rs"
+
+[[module]]
+id = "base_finder"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_base_finder"
+source = "base_finder.rs"
+
+[[module]]
+id = "chunk_feed"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_chunk_feed"
+source = "chunk_feed.rs"
+
+[[module]]
+id = "hunting"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_hunting"
+source = "hunting.rs"
+
+[[module]]
+id = "light_scan"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_light_scan"
+source = "light_scan.rs"
+
+[[module]]
+id = "hud_list"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_hud_list"
+source = "hud_list.rs"
+
+[[module]]
+id = "hud_place"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_hud_place"
+source = "hud_place.rs"
+
+[[module]]
+id = "hud_health"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_hud_health"
+source = "hud_health.rs"
+
+[[module]]
+id = "search"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_search"
+source = "search.rs"
+
+[[module]]
+id = "sound_detector"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_sound_detector"
+source = "sound_detector.rs"
+
+[[module]]
+id = "gear"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_gear"
+source = "gear.rs"
+
+[[module]]
+id = "new_chunks"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_new_chunks"
+source = "new_chunks.rs"
+
+[[module]]
+id = "auto_sign"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_auto_sign"
+source = "auto_sign.rs"
+
+[[module]]
+id = "world_parity"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_world_parity"
+source = "world_parity.rs"
+
+[[module]]
+id = "vanish"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_vanish"
+source = "vanish.rs"
+
+[[module]]
+id = "staff_check"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_staff_check"
+source = "staff_check.rs"
+
+[[module]]
+id = "server_scan"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_server_scan"
+source = "server_scan.rs"
+visibility = "pub(crate)"
+
+[[module]]
+id = "server_scan_signatures"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_server_scan_signatures"
+source = "server_scan_signatures.rs"
+
+[[module]]
+id = "server_scan_query"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_server_scan_query"
+source = "server_scan_query.rs"
+
+[[module]]
+id = "server_scan_remote"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_server_scan_remote"
+source = "server_scan_remote.rs"
+visibility = "pub(crate)"
+
+[[injection]]
+id = "server_scan_tree"
+kind = "HEAD"
+target = "horizon_client::game::chat::Game<'_>::chat_tree_for"
+helper = "server_tree_hook.rs"
+bindings = [
+  { name = "base", ty = "Option<&horizon_client::command::Dispatcher>", value = "base" },
+]
+
+[[module]]
+id = "sky"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_sky"
+source = "sky.rs"
+
+[[module]]
+id = "sky_math"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_sky_math"
+source = "sky_math.rs"
+
+[[module]]
+id = "remote_seq"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_remote"
+source = "remote_seq.rs"
+
+[[module]]
+id = "goto"
+file = "crates/horizon-client/src/game/agent.rs"
+name = "sunset_goto"
+source = "goto.rs"
+visibility = "pub(crate)"
+
+[[module]]
+id = "fishing_hook"
+file = "crates/horizon-client/src/game/fishing.rs"
+name = "sunset_fishing"
+source = "fishing_hook.rs"
+
+[[module]]
+id = "aura"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_aura"
+source = "aura.rs"
+
+[[module]]
+id = "api"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_api"
+source = "api.rs"
+
+[[module]]
+id = "visual"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_visual"
+source = "visual.rs"
+
+[[module]]
+id = "radar"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_radar"
+source = "radar.rs"
+
+[[module]]
+id = "radar_math"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_radar_math"
+source = "radar_math.rs"
+
+[[module]]
+id = "radar_players"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_radar_players"
+source = "radar_players.rs"
+visibility = "pub(crate)"
+
+[[module]]
+id = "render"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_render"
+source = "render.rs"
+
+[[module]]
+id = "xray_flags"
+file = "crates/horizon-client-render/src/mesher.rs"
+name = "sunset_xray"
+source = "xray_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "hand_view_flags"
+file = "crates/horizon-client/src/first_person.rs"
+name = "sunset_hand_view"
+source = "hand_view_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "water_flags"
+file = "crates/horizon-client-render/src/mesher.rs"
+name = "sunset_water"
+source = "water_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "particle_flags"
+file = "crates/horizon-client-render/src/particles.rs"
+name = "sunset_particles"
+source = "particle_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "timer_flags"
+file = "crates/horizon-client/src/clock.rs"
+name = "sunset_timer"
+source = "timer_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "font_flags"
+file = "crates/horizon-client-render/src/font.rs"
+name = "sunset_font"
+source = "font_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "font_data"
+file = "crates/horizon-client-render/src/font.rs"
+name = "sunset_fontdata"
+source = "font_data.rs"
+visibility = "pub"
+
+[[module]]
+id = "fog_flags"
+file = "crates/horizon-client-render/src/fog.rs"
+name = "sunset_fog"
+source = "fog_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "overlay_flags"
+file = "crates/horizon-client-render/src/screen_effects.rs"
+name = "sunset_overlay"
+source = "overlay_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "motion_flags"
+file = "crates/horizon-client/src/motion.rs"
+name = "sunset_motion"
+source = "motion_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "sync_flags"
+file = "crates/horizon-client/src/player_sync.rs"
+name = "sunset_sync"
+source = "sync_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "input_flags"
+file = "crates/horizon-client-input/src/input.rs"
+name = "sunset_flags"
+source = "input_flags.rs"
+visibility = "pub"
+
+[[injection]]
+id = "list"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_mods"
+helper = "list.rs"
+bindings = [
+  { name = "mods", ty = "&mut Vec<crate::game::native_hooks::NativeMod>", value = "&mut *mods" },
+]
+
+[[injection]]
+id = "settings"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_settings"
+helper = "settings.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "buttons", ty = "&mut Vec<String>", value = "&mut *buttons" },
+]
+
+[[injection]]
+id = "click"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_settings_click"
+helper = "click.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "button", ty = "usize", value = "button" },
+]
+
+[[injection]]
+id = "key"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_key"
+helper = "key.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "key", ty = "&str", value = "key" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+]
+
+[[injection]]
+id = "tick"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_tick"
+helper = "tick.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "hud"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_hud"
+helper = "hud.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "batch", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *batch" },
+  { name = "corners", ty = "&mut horizon_client::extras_hud::Corners", value = "&mut *corners" },
+]
+
+[[injection]]
+id = "pretick"
+kind = "HEAD"
+target = "horizon_client::game::Game<'_>::tick"
+helper = "pretick.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+# Time Changer and Weather Changer: the server's packets, which come once a frame, write under what is shown. poll_remote
+# has macros no hook can go past; this runs first in the frame, just before it.
+[[injection]]
+id = "sky_real"
+kind = "HEAD"
+target = "horizon_client::game::options::Game<'_>::observe_fullscreen"
+helper = "sky_real.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "sky_shown"
+kind = "HEAD"
+target = "horizon_client::game::player_spawn::Game<'_>::spawn_player"
+helper = "sky_shown.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "sky_frame"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_frame"
+helper = "sky_frame.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "chat"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::chat::Game<'_>::handle_chat_input"
+helper = "chat.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "message", ty = "&str", value = "message" },
+]
+
+[[injection]]
+id = "send"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::send"
+helper = "send.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "packet", ty = "&horizon_protocol::packets::play::Serverbound", value = "&packet" },
+]
+
+[[injection]]
+id = "server_correction"
+kind = "HEAD"
+target = "horizon_client::game::remote::Game<'_>::remote_teleport"
+helper = "correction_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "position", ty = "&horizon_protocol::packets::play::PlayerPosition", value = "p" },
+]
+
+[[injection]]
+id = "keys"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::play_input::Game<'_>::mapped_key"
+helper = "input.rs"
+bindings = [
+  { name = "pressed", ty = "bool", value = "pressed" },
+]
+
+[[injection]]
+id = "buttons"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::play_input::Game<'_>::play_mouse"
+helper = "buttons.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "button", ty = "winit::event::MouseButton", value = "button" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+]
+
+[[injection]]
+id = "press"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::extras::sorting::Game<'_>::sort_mouse_press"
+helper = "press.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "button", ty = "winit::event::MouseButton", value = "button" },
+]
+
+[[module]]
+id = "extras"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_extras"
+source = "extras.rs"
+
+[[module]]
+id = "extra_modules"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_extra_modules"
+source = "extra_modules.rs"
+
+[[module]]
+id = "presets"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_presets"
+source = "presets.rs"
+
+[[module]]
+id = "sort_buttons"
+file = "crates/horizon-client/src/game/extras/sorting.rs"
+name = "sunset_sort_buttons"
+source = "sort_buttons.rs"
+visibility = "pub(crate)"
+
+# Client Sort's three buttons in place of Horizon's sort button: drawn, and pressed.
+[[injection]]
+id = "sort_draw"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::extras::sorting::Game<'_>::draw_sort_buttons"
+helper = "sort_draw.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *batch" },
+  { name = "ox", ty = "f32", value = "ox" },
+  { name = "oy", ty = "f32", value = "oy" },
+]
+
+[[injection]]
+id = "sort_press"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::extras::sorting::Game<'_>::sort_press"
+helper = "sort_press.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "sort"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::extras::sorting::Game<'_>::sort_slots"
+helper = "sort_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "slots", ty = "&[usize]", value = "slots" },
+]
+
+[[injection]]
+id = "peek"
+kind = "HEAD"
+target = "horizon_client::game::stations::Game<'_>::draw_stack_tooltip_with"
+helper = "peek.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+  { name = "stack", ty = "&ItemStack", value = "stack" },
+  { name = "x", ty = "f32", value = "x" },
+  { name = "y", ty = "f32", value = "y" },
+]
+
+[[injection]]
+id = "peek-pinned"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::stations::Game<'_>::draw_slot_tooltip"
+helper = "peek_pinned.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[injection]]
+id = "wheel"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_wheel"
+helper = "wheel.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "steps", ty = "f32", value = "steps" },
+  { name = "claimed", ty = "&mut bool", value = "&mut *claimed" },
+]
+
+[[injection]]
+id = "zoom-fov"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::extras::Game<'_>::zoomed_fov_degrees"
+helper = "zoom.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "fov", ty = "f32", value = "fov" },
+]
+
+[[injection]]
+id = "zoom-turn"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::extras::Game<'_>::zoom_turn_scale"
+helper = "zoom_turn.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+# Freecam keeps the view it set: F5 does nothing while it flies.
+[[injection]]
+id = "perspective"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::perspective::Game<'_>::cycle_camera"
+helper = "perspective.rs"
+bindings = []
+
+[[injection]]
+id = "camera"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::perspective::Game<'_>::camera_view"
+helper = "camera.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "partial", ty = "f32", value = "partial" },
+]
+
+[[injection]]
+id = "turn"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::perspective::Game<'_>::turn_player"
+helper = "turn.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "xo", ty = "f64", value = "xo" },
+  { name = "yo", ty = "f64", value = "yo" },
+]
+
+[[injection]]
+id = "xray"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::mesher::Mesher<'_>::mesh_reusing"
+helper = "xray.rs"
+bindings = [
+  { name = "this", ty = "&mut Mesher<'_>", value = "&mut *self" },
+  { name = "region", ty = "&[[Option<&Chunk>; 3]; 3]", value = "region" },
+  { name = "sy", ty = "i32", value = "sy" },
+  { name = "out", ty = "&mut SectionMesh", value = "&mut out" },
+  { name = "scratch", ty = "&mut MeshScratch", value = "&mut *scratch" },
+]
+
+[[injection]]
+id = "hand-item"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::item_draw::Game<'_>::submit_item_world"
+helper = "hand_item.rs"
+bindings = [
+  { name = "this", ty = "&Game<'_>", value = "&*self" },
+  { name = "state", ty = "&ItemRenderState", value = "state" },
+  { name = "pose", ty = "glam::Mat4", value = "pose" },
+  { name = "light", ty = "u32", value = "light" },
+  { name = "out", ty = "&mut Vec<Vertex>", value = "&mut *out" },
+]
+
+[[injection]]
+id = "swing-hand"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::hand::Game<'_>::swing_hand"
+helper = "swing_hand.rs"
+bindings = [
+  { name = "this", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "hand", ty = "Hand", value = "hand" },
+  { name = "animation", ty = "SwingAnimation", value = "animation" },
+]
+
+[[injection]]
+id = "equip-hold"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_lib::first_person::HandHeights::tick"
+helper = "equip_hold.rs"
+bindings = [
+  { name = "this", ty = "&mut HandHeights", value = "&mut *self" },
+  { name = "hands_busy", ty = "bool", value = "hands_busy" },
+  { name = "swap_scale", ty = "f32", value = "swap_scale" },
+  { name = "changed", ty = "[bool; 2]", value = "changed" },
+]
+
+[[injection]]
+id = "ambience-fog"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::fog::clear_distance_fog"
+helper = "ambience_fog.rs"
+bindings = [
+  { name = "fog", ty = "&mut FogData", value = "&mut *fog" },
+  { name = "input", ty = "&FogInputs", value = "input" },
+]
+
+[[injection]]
+id = "hurt-cam"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::camera::bob_hurt"
+helper = "hurt_cam.rs"
+bindings = []
+
+[[injection]]
+id = "scoreboard"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::scoreboard::Game<'_>::draw_scoreboard"
+helper = "scoreboard_hook.rs"
+bindings = []
+
+# The scoreboard sidebar's draws, measured for the layout editor and moved to where it was dragged.
+[[injection]]
+id = "scoreboard_offset"
+kind = "RETURN"
+target = "horizon_client_render::hud_overlays::sidebar"
+helper = "scoreboard_offset_hook.rs"
+bindings = [
+  { name = "value", ty = "Vec<GuiDraw>", value = "$value" },
+]
+
+[[injection]]
+id = "arm-pose"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::frame_geometry::Game<'_>::first_person_arm"
+helper = "arm_pose.rs"
+bindings = [
+  { name = "this", ty = "&Game<'_>", value = "&*self" },
+  { name = "left", ty = "bool", value = "left" },
+  { name = "m", ty = "glam::Mat4", value = "m" },
+  { name = "light", ty = "u32", value = "light" },
+  { name = "out", ty = "&mut Vec<Vertex>", value = "&mut *out" },
+]
+
+[[injection]]
+id = "sway"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_lib::first_person::HandSway::rotation"
+helper = "sway.rs"
+bindings = []
+
+[[injection]]
+id = "totem-pose"
+kind = "RETURN"
+target = "horizon_client_lib::item_activation::animation_pose"
+helper = "totem_pose.rs"
+bindings = [
+  { name = "value", ty = "Mat4", value = "$value" },
+  { name = "aspect", ty = "f32", value = "aspect" },
+]
+
+[[injection]]
+id = "totem-tick"
+kind = "HEAD"
+target = "horizon_client_lib::item_activation::ItemActivation::tick"
+helper = "totem_tick.rs"
+bindings = [
+  { name = "this", ty = "&mut ItemActivation", value = "&mut *self" },
+]
+
+[[injection]]
+id = "particle-add"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::particles::ParticleEngine::add_with"
+helper = "particle_add.rs"
+bindings = [
+  { name = "options", ty = "&ParticleOptions", value = "options" },
+]
+
+[[injection]]
+id = "particle-push"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::particles::ParticleEngine::push"
+helper = "particle_push.rs"
+bindings = [
+  { name = "particle", ty = "&Particle", value = "&particle" },
+]
+
+[[injection]]
+id = "water-sprites"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::sprites::Sprites::register"
+helper = "water_sprites.rs"
+bindings = [
+  { name = "this", ty = "&mut Sprites", value = "&mut *self" },
+  { name = "root", ty = "&Path", value = "root" },
+  { name = "name", ty = "&str", value = "name" },
+  { name = "decoded", ty = "&crate::sprite_cache::Decoded", value = "&decoded" },
+]
+
+[[injection]]
+id = "boat-ride"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote_vehicles::Game<'_>::remote_ride"
+helper = "boat_hook.rs"
+bindings = [
+  { name = "this", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "keys", ty = "Keys", value = "keys" },
+  { name = "sprint_window", ty = "i32", value = "sprint_window" },
+]
+
+[[injection]]
+id = "xray-get"
+kind = "RETURN"
+target = "horizon_client_render::chunk::Chunk::get"
+helper = "xray_get.rs"
+bindings = [
+  { name = "chunk", ty = "&Chunk", value = "&*self" },
+  { name = "x", ty = "i32", value = "x" },
+  { name = "y", ty = "i32", value = "y" },
+  { name = "z", ty = "i32", value = "z" },
+  { name = "value", ty = "u32", value = "$value" },
+]
+
+[[injection]]
+id = "xray-unpack"
+kind = "RETURN"
+target = "horizon_client_render::chunk::Section::unpack"
+helper = "xray_unpack.rs"
+bindings = [
+  { name = "out", ty = "&mut [u32; 4096]", value = "&mut *out" },
+  { name = "value", ty = "()", value = "$value" },
+]
+
+[[injection]]
+id = "timer"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_lib::clock::FixedStep::advance"
+helper = "timer.rs"
+bindings = [
+  { name = "this", ty = "&mut FixedStep", value = "&mut *self" },
+  { name = "elapsed", ty = "std::time::Duration", value = "elapsed" },
+]
+
+[[injection]]
+id = "noslow"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_input::input::modify_input"
+helper = "noslow.rs"
+bindings = [
+  { name = "input", ty = "[f32; 2]", value = "input" },
+  { name = "item_use", ty = "Option<f32>", value = "item_use" },
+  { name = "sneaking", ty = "Option<f32>", value = "sneaking" },
+]
+
+[[injection]]
+id = "mouse_before"
+kind = "HEAD"
+target = "horizon_client::game::pointer_capture::Game<'_>::apply_mouse_look"
+helper = "mouse_before.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[[injection]]
+id = "liquid_pick"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::Game<'_>::pick"
+helper = "liquid_pick.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[[injection]]
+id = "multitask_click"
+kind = "HEAD"
+target = "horizon_client::game::remote::Game<'_>::remote_mouse"
+helper = "multitask_click.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "button", ty = "winit::event::MouseButton", value = "button" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+]
+
+[[injection]]
+id = "portal_before"
+kind = "HEAD"
+target = "horizon_client::game::nether_portal::Game<'_>::client_portal_effect"
+helper = "portal_before.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "portal_after"
+kind = "RETURN"
+target = "horizon_client::game::nether_portal::Game<'_>::client_portal_effect"
+helper = "portal_after.rs"
+bindings = [
+  { name = "value", ty = "bool", value = "$value" },
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "mouse_after"
+kind = "RETURN"
+target = "horizon_client::game::pointer_capture::Game<'_>::apply_mouse_look"
+helper = "mouse_after.rs"
+bindings = [
+  { name = "value", ty = "()", value = "$value" },
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "reach"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::Game<'_>::reach"
+helper = "reach.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[[injection]]
+id = "mob_hit"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::Game<'_>::mob_hit"
+helper = "mob_hit_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[[injection]]
+id = "wall_hit"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::frames::Game<'_>::before_block"
+helper = "wall_hit_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "distance", ty = "f64", value = "distance" },
+]
+
+[[injection]]
+id = "crit_click"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_start_attack"
+helper = "crit_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "packet_mine_held"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_continue_attack"
+helper = "packet_mine_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "down", ty = "bool", value = "down" },
+]
+
+[[injection]]
+id = "crystal"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_start_attack"
+helper = "crystal.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "fog"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::fog::fog_type"
+helper = "fog_hook.rs"
+bindings = [
+  { name = "world", ty = "&World", value = "world" },
+  { name = "facts", ty = "&BlockFacts", value = "facts" },
+  { name = "camera", ty = "[f64; 3]", value = "camera" },
+  { name = "near", ty = "&NearPlane", value = "near" },
+]
+
+[[injection]]
+id = "overlay"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::screen_effects::ScreenEffects::build"
+helper = "overlay_hook.rs"
+bindings = [
+  { name = "this", ty = "&ScreenEffects", value = "&*self" },
+  { name = "input", ty = "&ScreenInputs<'_>", value = "input" },
+]
+
+[[injection]]
+id = "font"
+kind = "HEAD"
+target = "horizon_client_render::font::Font::load"
+helper = "font_hook.rs"
+bindings = [
+  { name = "root", ty = "&Path", value = "root" },
+]
+
+# Since nightly 9f42064 the HUD atlas loads its fonts through load_over (pack overlay over the game resources).
+[[injection]]
+id = "font_over"
+kind = "HEAD"
+target = "horizon_client_render::font::Font::load_over"
+helper = "font_over_hook.rs"
+bindings = [
+  { name = "root", ty = "&Path", value = "root" },
+]
+
+[[injection]]
+id = "text"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::native_hooks::Game<'_>::native_text"
+helper = "text_hook.rs"
+bindings = [
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut HudBatch", value = "batch" },
+  { name = "text", ty = "&str", value = "text" },
+  { name = "at", ty = "[f32; 2]", value = "at" },
+  { name = "rgb", ty = "u32", value = "rgb" },
+  { name = "shadow", ty = "bool", value = "shadow" },
+]
+
+[[injection]]
+id = "text_width"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::native_hooks::Game<'_>::native_text_width"
+helper = "text_width_hook.rs"
+bindings = [
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "text", ty = "&str", value = "text" },
+]
+
+[[injection]]
+id = "menu_dark"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::hud::HudBatch::fill"
+helper = "menu_hook.rs"
+bindings = [
+  { name = "this", ty = "&HudBatch", value = "&*self" },
+  { name = "x", ty = "f32", value = "x" },
+  { name = "y", ty = "f32", value = "y" },
+  { name = "w", ty = "f32", value = "w" },
+  { name = "h", ty = "f32", value = "h" },
+  { name = "color", ty = "u32", value = "color" },
+]
+
+[[injection]]
+id = "pause_dark"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::ui::menu_background"
+helper = "menu_pause_hook.rs"
+bindings = [
+  { name = "in_world", ty = "bool", value = "in_world" },
+]
+
+[[injection]]
+id = "inventory_blur"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::screens::Screen::blurs_background"
+helper = "inventory_blur_hook.rs"
+bindings = [{ name = "screen", ty = "crate::game::Screen", value = "self" }]
+
+[[injection]]
+id = "menu_blur"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::menu_blur::MenuBlur::apply"
+helper = "menu_blur_hook.rs"
+bindings = []
+
+[[injection]]
+id = "patches"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::font::Font::take_patches"
+helper = "patches_hook.rs"
+bindings = [
+  { name = "this", ty = "&Font", value = "&*self" },
+]
+
+[[injection]]
+id = "safe_walk"
+kind = "RETURN"
+target = "horizon_client_lib::motion::<MotionWorld<'_,'_,'_> as EdgeBackoffWorld>::staying_on_ground_surface"
+helper = "ledge_hook.rs"
+bindings = [
+  { name = "value", ty = "Result<bool>", value = "$value" },
+]
+
+[[injection]]
+id = "screen_input"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_send_state"
+helper = "screen_input_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "input", ty = "u8", value = "input" },
+]
+
+[[injection]]
+id = "sent_look"
+kind = "MODIFY_ARG"
+target = "horizon_client::game::remote::Game<'_>::remote_send_state"
+selector = "r.position_sender.update"
+require = 1
+ordinal = 0
+argument = 1
+helper = "look_hook.rs"
+bindings = [
+  { name = "value", ty = "(f32, f32)", value = "$value" },
+]
+
+[[injection]]
+id = "speed_move"
+kind = "MODIFY_ARG"
+target = "horizon_client_lib::motion::<MotionWorld<'_,'_,'_> as LivingAirWorld>::move_self"
+selector = "MotionWorld::move_self"
+require = 1
+ordinal = 0
+argument = 1
+helper = "move_hook.rs"
+bindings = [
+  { name = "value", ty = "Vec3", value = "$value" },
+]
+
+[[injection]]
+id = "legacy_speed_jump"
+kind = "HEAD"
+target = "horizon_client_lib::motion::<MotionWorld<'_,'_,'_> as LivingAirWorld>::move_self"
+helper = "legacy_jump_hook.rs"
+bindings = [{ name = "world", ty = "&mut MotionWorld<'_, '_, '_>", value = "self" }]
+
+[[injection]]
+id = "screen_keys"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_lib::motion::MotionWorld<'_,'_,'_>::controlled_simulation_tick_with_sprint_window"
+helper = "screen_keys_hook.rs"
+bindings = [
+  { name = "world", ty = "&mut MotionWorld<'_, '_, '_>", value = "&mut *self" },
+  { name = "keys", ty = "crate::sprint::Keys", value = "keys" },
+  { name = "window", ty = "i32", value = "sprint_window" },
+]
+
+[[injection]]
+id = "liquid_flow"
+kind = "RETURN"
+target = "horizon_client_lib::motion::fluids::<MotionWorld<'_,'_,'_> as FluidInteractionWorld>::flow"
+helper = "flow_hook.rs"
+bindings = [
+  { name = "value", ty = "Result<Vec3>", value = "$value" },
+]
+
+[[injection]]
+id = "explode"
+kind = "HEAD"
+target = "horizon_client::game::lan_particles::Game<'_>::remote_explode"
+helper = "explode_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "p", ty = "&play::Explode", value = "p" },
+]
+
+[[injection]]
+id = "flying_speed"
+kind = "RETURN"
+target = "horizon_client_lib::motion::<MotionWorld<'_,'_,'_> as LivingAirWorld>::flying_speed"
+helper = "flying_hook.rs"
+bindings = [
+  { name = "value", ty = "Result<f32>", value = "$value" },
+]
+
+[[injection]]
+id = "position_reminder"
+kind = "HEAD"
+target = "horizon_client_lib::player_sync::PositionSender::update"
+helper = "sync_hook.rs"
+bindings = [
+  { name = "this", ty = "&mut PositionSender", value = "&mut *self" },
+]
+
+# The GUI's text editor types the text the keyboard layout makes (the named keys Sunset gets have none), and the binds
+# see releases a screen swallowed and lost focus; it only looks.
+[[injection]]
+id = "rf_click"
+kind = "HEAD"
+target = "horizon_client::game::follow_keymap"
+helper = "rf_hook.rs"
+bindings = [
+  { name = "event", ty = "&mut winit::event::WindowEvent", value = "&mut *event" },
+]
+
+[[injection]]
+id = "window_event"
+kind = "HEAD"
+target = "horizon_client::game::follow_keymap"
+helper = "window_event.rs"
+bindings = [
+  { name = "event", ty = "&winit::event::WindowEvent", value = "&*event" },
+]
+
+[[injection]]
+id = "hide_hud"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::chat::Game<'_>::toggle_hide_gui"
+helper = "hide_hud.rs"
+bindings = []
+
+# The open click GUI over the chat, titles, tab list and toasts, which draw after the HUD hook; but under a prompt.
+[[injection]]
+id = "gui_top"
+kind = "HEAD"
+target = "horizon_client::game::dialogs::Game<'_>::draw_dialog"
+helper = "gui_top.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *batch" },
+]
+
+[[injection]]
+id = "vanish_connect"
+kind = "HEAD"
+target = "horizon_client::game::extras::reconnect::Game<'_>::extras_connecting"
+helper = "vanish_connect.rs"
+bindings = [{ name = "address", ty = "&str", value = "address" }]
+
+[[injection]]
+id = "vanish_completions"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::handle_command_suggestions"
+helper = "vanish_completions.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "data", ty = "&[u8]", value = "data" },
+]
+
+[[module]]
+id = "client_spoofer"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_client_spoofer"
+source = "client_spoofer.rs"
+
+[[module]]
+id = "client_brand_wire"
+file = "crates/horizon-client/src/net.rs"
+name = "sunset_client_brand"
+source = "client_brand.rs"
+visibility = "pub"
+
+[[module]]
+id = "presence"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_presence"
+source = "presence.rs"
+
+[[module]]
+id = "toast"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_toast"
+source = "toast.rs"
+
+[[module]]
+id = "streamer_mode"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_streamer_mode"
+source = "streamer_mode.rs"
+
+[[module]]
+id = "tab_modes"
+file = "crates/horizon-client-render/src/tab_list.rs"
+name = "sunset_tab_modes"
+source = "tab_modes.rs"
+visibility = "pub"
+
+# HUD's Tab game modes: spectators and creative players tagged in the tab list.
+[[injection]]
+id = "tab_modes_name"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::tab_list::name_for_display"
+helper = "tab_modes_name_hook.rs"
+bindings = [
+  { name = "p", ty = "&TabPlayer", value = "p" },
+  { name = "board", ty = "&Scoreboard", value = "board" },
+]
+
+[[injection]]
+id = "tab_modes_layout"
+kind = "HEAD"
+target = "horizon_client_render::tab_list::TabList::layout"
+helper = "tab_modes_layout_hook.rs"
+bindings = [
+  { name = "this", ty = "&mut TabList", value = "&mut *self" },
+]
+
+[[module]]
+id = "streamer_names"
+file = "crates/horizon-client-render/src/hud.rs"
+name = "sunset_streamer"
+source = "streamer_names.rs"
+visibility = "pub"
+
+[[injection]]
+id = "streamer_text"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::hud::HudBatch::styled_text"
+helper = "streamer_text_hook.rs"
+bindings = [
+  { name = "batch", ty = "&mut HudBatch", value = "&mut *self" },
+  { name = "atlas", ty = "&HudAtlas", value = "atlas" },
+  { name = "text", ty = "&crate::text::Text", value = "text" },
+  { name = "x", ty = "f32", value = "x" },
+  { name = "y", ty = "f32", value = "y" },
+  { name = "color", ty = "u32", value = "color" },
+  { name = "shadow", ty = "bool", value = "shadow" },
+  { name = "world", ty = "bool", value = "world" },
+  { name = "outline", ty = "Option<(u32, [f32; 2])>", value = "outline" },
+]
+
+[[injection]]
+id = "streamer_width"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::font::Font::width"
+helper = "streamer_width_hook.rs"
+bindings = [
+  { name = "font", ty = "&Font", value = "&*self" },
+  { name = "s", ty = "&str", value = "s" },
+]
+
+[[injection]]
+id = "streamer_width_text"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::font::Font::width_text"
+helper = "streamer_width_text_hook.rs"
+bindings = [
+  { name = "font", ty = "&Font", value = "&*self" },
+  { name = "t", ty = "&Text", value = "t" },
+]
+
+[[injection]]
+id = "streamer_ui"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_lib::ui_theme::Ui<'_>::text_line"
+helper = "streamer_ui_hook.rs"
+bindings = [
+  { name = "ui", ty = "&mut Ui<'_>", value = "&mut *self" },
+  { name = "face", ty = "Face", value = "face" },
+  { name = "size", ty = "f32", value = "size" },
+  { name = "line", ty = "f32", value = "line" },
+  { name = "x", ty = "f32", value = "x" },
+  { name = "y", ty = "f32", value = "y" },
+  { name = "color", ty = "u32", value = "color" },
+  { name = "text", ty = "&str", value = "text" },
+]
+
+[[injection]]
+id = "streamer_ui_measure"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_lib::ui_theme::Ui<'_>::measure"
+helper = "streamer_ui_measure_hook.rs"
+bindings = [
+  { name = "ui", ty = "&Ui<'_>", value = "&*self" },
+  { name = "face", ty = "Face", value = "face" },
+  { name = "size", ty = "f32", value = "size" },
+  { name = "text", ty = "&str", value = "text" },
+]
+
+[[injection]]
+id = "streamer_sign"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::block_entity_render::draw_text"
+helper = "streamer_sign_hook.rs"
+bindings = [
+  { name = "scene", ty = "&Scene", value = "scene" },
+  { name = "call", ty = "&TextCall", value = "call" },
+  { name = "out", ty = "&mut Vec<Vertex>", value = "out" },
+]
+
+[[injection]]
+id = "client_brand"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_lib::net::brand"
+helper = "client_brand_hook.rs"
+bindings = []
+
+[[injection]]
+id = "client_brand_worker"
+kind = "HEAD"
+target = "horizon_client_lib::net::run"
+helper = "client_brand_worker.rs"
+bindings = [{ name = "counters", ty = "&crate::net::sunset_client_brand::CountersCell", value = "shared_counters" }]
+
+[[injection]]
+id = "client_brand_start"
+kind = "AFTER_ASSIGN"
+target = "horizon_client_lib::net::Session::start"
+selector = "Arc::new"
+require = 5
+ordinal = 2
+helper = "client_brand_start.rs"
+bindings = [
+  { name = "address", ty = "&str", value = "address" },
+  { name = "local", ty = "&Option<horizon_protocol::connection::Pipe>", value = "&local" },
+  { name = "counters", ty = "&std::sync::Arc<crate::net::sunset_client_brand::CountersCell>", value = "$local_ref:counters:0" },
+]
+
+[[injection]]
+id = "client_brand_disconnect"
+kind = "HEAD"
+target = "horizon_client_lib::net::Session::disconnect"
+helper = "client_brand_disconnect.rs"
+bindings = [{ name = "session", ty = "&Session", value = "&*self" }]
+
+[[injection]]
+id = "server_scan_config_channel"
+kind = "HEAD"
+target = "horizon_client_lib::net::receive_brand"
+helper = "server_scan_channel.rs"
+bindings = [{ name = "payload", ty = "&horizon_protocol::packets::configuration::CustomPayload", value = "payload" }]
+
+[[module]]
+id = "crosshair"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_crosshair"
+source = "crosshair.rs"
+
+[[module]]
+id = "crosshair_math"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_crosshair_math"
+source = "crosshair_math.rs"
+
+[[module]]
+id = "block_overlay"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_block_overlay"
+source = "block_overlay.rs"
+
+[[module]]
+id = "block_overlay_math"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_block_overlay_math"
+source = "block_overlay_math.rs"
+
+[[injection]]
+id = "custom_crosshair"
+kind = "HEAD"
+target = "horizon_client::game::Game<'_>::hud_layers"
+helper = "crosshair_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "size", ty = "[u32; 2]", value = "size" },
+]
+
+[[module]]
+id = "crosshair_flags"
+file = "crates/horizon-client-render/src/hud.rs"
+name = "sunset_crosshair"
+source = "crosshair_flags.rs"
+visibility = "pub"
+
+[[injection]]
+id = "crosshair_rect"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::hud::HudBatch::rect_uv"
+helper = "crosshair_rect_hook.rs"
+bindings = [
+  { name = "batch", ty = "&crate::hud::HudBatch", value = "&*self" },
+  { name = "x", ty = "f32", value = "x" },
+  { name = "y", ty = "f32", value = "y" },
+  { name = "w", ty = "f32", value = "w" },
+  { name = "h", ty = "f32", value = "h" },
+  { name = "rect", ty = "crate::hud::Rect", value = "r" },
+  { name = "color", ty = "u32", value = "color" },
+]
+
+[[module]]
+id = "block_overlay_flags"
+file = "crates/horizon-client-render/src/gfx.rs"
+name = "sunset_block_overlay_flags"
+source = "block_overlay_flags.rs"
+visibility = "pub"
+
+[[injection]]
+id = "custom_block_outline"
+kind = "HEAD"
+target = "horizon_client::game::Game<'_>::hud_layers"
+helper = "block_overlay_render_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[[injection]]
+id = "block_outline_draw"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::gfx::Renderer::draw_outline"
+helper = "block_overlay_draw_hook.rs"
+bindings = []
+[[module]]
+id = "atmosphere"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_atmosphere"
+source = "atmosphere.rs"
+
+[[module]]
+id = "atmosphere_flags"
+file = "crates/horizon-client-render/src/gfx.rs"
+name = "sunset_atmosphere_flags"
+source = "atmosphere_flags.rs"
+visibility = "pub"
+
+[[module]]
+id = "atmosphere_renderer"
+file = "crates/horizon-client-render/src/gfx.rs"
+name = "sunset_atmosphere_renderer"
+source = "atmosphere_renderer.rs"
+visibility = "pub"
+
+[[module]]
+id = "atmosphere_shader"
+file = "crates/horizon-client-render/src/gfx.rs"
+name = "sunset_atmosphere_shader"
+source = "atmosphere_shader.rs"
+
+[[injection]]
+id = "atmosphere_sync"
+kind = "HEAD"
+target = "horizon_client::game::Game<'_>::hud_layers"
+helper = "atmosphere_sync_hook.rs"
+bindings = [{ name = "game", ty = "&crate::game::Game<'_>", value = "&*self" }]
+
+[[injection]]
+id = "atmosphere_render"
+kind = "HEAD"
+target = "horizon_client_render::gfx::Renderer::render"
+helper = "atmosphere_render_hook.rs"
+bindings = [
+  { name = "renderer", ty = "&mut Renderer", value = "&mut *self" },
+  { name = "frame", ty = "&Frame<'_>", value = "frame" },
+]
+
+[[injection]]
+id = "atmosphere_release"
+kind = "HEAD"
+target = "horizon_client_render::gfx::Renderer::release_surface"
+helper = "atmosphere_release_hook.rs"
+bindings = [{ name = "renderer", ty = "&mut Renderer", value = "&mut *self" }]
+
+[[injection]]
+id = "atmosphere_stars"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::gfx::stars::Stars::draw"
+helper = "atmosphere_stars_hook.rs"
+bindings = []
+
+[[injection]]
+id = "atmosphere_finish"
+kind = "HEAD"
+target = "horizon_client::game::world_session::Game<'_>::finish_perf"
+helper = "atmosphere_finish_hook.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+# Crystal Aura, Anchor Aura and the combat macros (Rust's PR #16), and what they share.
+[[module]]
+id = "explosive_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_explosive_policy"
+source = "explosive_policy.rs"
+
+[[module]]
+id = "crystal_setup_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_crystal_setup_policy"
+source = "crystal_setup_policy.rs"
+
+[[module]]
+id = "aura_base"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_aura_base"
+source = "aura_base.rs"
+
+[[module]]
+id = "loot_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_loot_policy"
+source = "loot_policy.rs"
+
+[[module]]
+id = "loot_guard"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_loot_guard"
+source = "loot_guard.rs"
+
+[[module]]
+id = "loot_remote"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_loot_remote"
+source = "loot_remote.rs"
+
+[[module]]
+id = "explosive_damage"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_explosive_damage"
+source = "explosive_damage.rs"
+
+[[module]]
+id = "explosive_aura"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_explosive_aura"
+source = "explosive_aura.rs"
+
+[[module]]
+id = "explosive_choice"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_explosive_choice"
+source = "explosive_choice.rs"
+
+[[module]]
+id = "crystal_aura"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_crystal_aura"
+source = "crystal_aura.rs"
+
+[[module]]
+id = "cart"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_cart"
+source = "cart.rs"
+
+[[module]]
+id = "anchor_state"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_anchor_state"
+source = "anchor_state.rs"
+
+[[module]]
+id = "anchor_aura"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_anchor_aura"
+source = "anchor_aura.rs"
+
+[[module]]
+id = "combat_lease"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_combat_lease"
+source = "combat_lease.rs"
+
+[[module]]
+id = "combat_control"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_combat_control"
+source = "combat_control.rs"
+
+[[module]]
+id = "combat_macros"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_combat_macros"
+source = "combat_macros.rs"
+
+[[module]]
+id = "macro_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_macro_policy"
+source = "macro_policy.rs"
+
+[[module]]
+id = "combat_wire"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_combat_wire"
+source = "combat_wire.rs"
+
+[[module]]
+id = "combat_remote"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_combat_remote"
+source = "combat_remote.rs"
+visibility = "pub(crate)"
+
+[[injection]]
+id = "combat_use"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_use"
+helper = "combat_use.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[module]]
+id = "packets"
+file = "crates/horizon-client/src/net.rs"
+name = "sunset_packets"
+source = "packet_tap.rs"
+visibility = "pub"
+
+[[injection]]
+id = "packet_tap"
+kind = "RETURN"
+target = "horizon_client_lib::net::Session::poll"
+helper = "packet_tap_hook.rs"
+bindings = [
+  { name = "session", ty = "&Session", value = "&*self" },
+  { name = "value", ty = "Vec<Event>", value = "$value" },
+]
+
+[[module]]
+id = "lead_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_lead_policy"
+source = "lead_policy.rs"
+
+[[module]]
+id = "faceplace_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_faceplace_policy"
+source = "faceplace_policy.rs"
+
+[[module]]
+id = "durability_patch"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_durability_patch"
+source = "durability_patch.rs"
+
+[[module]]
+id = "faceplace_native"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_faceplace_native"
+source = "faceplace_native.rs"
+
+[[module]]
+id = "prediction_native"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_prediction_native"
+source = "prediction_native.rs"
+
+[[module]]
+id = "prediction"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_prediction"
+source = "prediction.rs"
+
+[[module]]
+id = "hurt_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_hurt_policy"
+source = "hurt_policy.rs"
+
+[[module]]
+id = "prediction_remote"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_prediction_remote"
+source = "prediction_remote.rs"
+
+[[module]]
+id = "hurt_remote"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "sunset_hurt_remote"
+source = "hurt_remote.rs"
+
+[[module]]
+id = "explosive_tactics"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_explosive_tactics"
+source = "explosive_tactics.rs"
+
+[[module]]
+id = "snap_tap"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_snap_tap"
+source = "snap_tap.rs"
+
+[[module]]
+id = "scaffold_bridge"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scaffold_bridge"
+source = "scaffold_bridge.rs"
+
+[[module]]
+id = "scaffold_normal"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scaffold_normal"
+source = "scaffold_normal.rs"
+
+[[module]]
+id = "scaffold_telly"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scaffold_telly"
+source = "scaffold_telly.rs"
+
+[[injection]]
+id = "scaffold_telly_use"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_use"
+helper = "scaffold_telly_use_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[[module]]
+id = "melee"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_melee"
+source = "melee.rs"
+
+[[module]]
+id = "click_fix"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_click_fix"
+source = "click_fix.rs"
+
+[[module]]
+id = "swap_keys"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_swap_keys"
+source = "swap_keys.rs"
+
+[[module]]
+id = "throws"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_throws"
+source = "throws.rs"
+
+[[module]]
+id = "anti_trap"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_anti_trap"
+source = "anti_trap.rs"
+
+[[module]]
+id = "drain"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_drain"
+source = "drain.rs"
+
+[[module]]
+id = "takeoff"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_takeoff"
+source = "takeoff.rs"
+
+[[module]]
+id = "effects"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_effects"
+source = "effects.rs"
+
+[[module]]
+id = "seedcracker_version"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_version"
+source = "seedcracker_version.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_mth"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_mth"
+source = "seedcracker_mth.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_lcg"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_lcg"
+source = "seedcracker_lcg.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_sha256"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_sha256"
+source = "seedcracker_sha256.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_rand"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_rand"
+source = "seedcracker_rand.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_seeds"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_seeds"
+source = "seedcracker_seeds.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_dimension"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_dimension"
+source = "seedcracker_dimension.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_biome"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_biome"
+source = "seedcracker_biome.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_worldgen_random"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_worldgen_random"
+source = "seedcracker_worldgen_random.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_feature"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_feature"
+source = "seedcracker_feature.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_features"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_features"
+source = "seedcracker_features.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_cracker_data"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_cracker_data"
+source = "seedcracker_cracker_data.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_cracker_storage"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_cracker_storage"
+source = "seedcracker_cracker_storage.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_cracker_time_machine"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_cracker_time_machine"
+source = "seedcracker_cracker_time_machine.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_config"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_config"
+source = "seedcracker_config.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_lang"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_lang"
+source = "seedcracker_lang.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_database"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_database"
+source = "seedcracker_database.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_level"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_level"
+source = "seedcracker_level.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_finder_piece"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_finder_piece"
+source = "seedcracker_finder_piece.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_finder_structures"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_finder_structures"
+source = "seedcracker_finder_structures.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_finder"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_finder"
+source = "seedcracker_finder.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker_finders"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_scx_finders"
+source = "seedcracker_finders.rs"
+visibility = "pub"
+
+[[module]]
+id = "seedcracker"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_seedcracker"
+source = "seedcracker.rs"
+
+[[module]]
+id = "seedcracker_world"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_seedcracker_world"
+source = "seedcracker_world.rs"
+
+[[injection]]
+id = "seedcracker_incoming_boundary"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_client_packet"
+helper = "seedcracker_packet_hook.rs"
+bindings = [
+  { name = "_game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "packet", ty = "&horizon_protocol::packets::play::Clientbound", value = "packet" },
+]
+
+[[module]]
+id = "ore_sim"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_ore_sim"
+source = "ore_sim.rs"
+
+[[module]]
+id = "ore_sim_source"
+file = "crates/horizon-world/src/worldgen/generator.rs"
+name = "sunset_ore_sim"
+source = "ore_sim_source.rs"
+visibility = "pub"
+
+[[module]]
+id = "ore_sim_replay"
+file = "crates/horizon-world/src/worldgen/generator_decoration.rs"
+name = "sunset_ore_sim_replay"
+source = "ore_sim_replay.rs"
+
+[[module]]
+id = "murder"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_murder"
+source = "murder.rs"
+
+[[module]]
+id = "esp2d"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_esp2d"
+source = "esp2d.rs"
+
+[[module]]
+id = "refill"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_refill"
+source = "refill.rs"
+
+[[module]]
+id = "anchor_catch"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_anchor_catch"
+source = "anchor_catch.rs"
+
+[[module]]
+id = "lag"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_lag"
+source = "lag.rs"
+
+[[module]]
+id = "flight"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_flight"
+source = "flight.rs"
+
+[[module]]
+id = "inventory_exec"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_inventory_exec"
+source = "inventory_exec.rs"
+
+[[module]]
+id = "inventory_slots"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_inventory_slots"
+source = "inventory_slots.rs"
+
+[[module]]
+id = "inventory_plan"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_inventory_plan"
+source = "inventory_plan.rs"
+
+[[module]]
+id = "aura_aim"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_aura_aim"
+source = "aura_aim.rs"
+
+[[module]]
+id = "aura_timing"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_aura_timing"
+source = "aura_timing.rs"
+
+[[module]]
+id = "lag_line"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_lag_line"
+source = "lag_line.rs"
+
+[[module]]
+id = "backtrack"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_backtrack"
+source = "backtrack.rs"
+
+[[module]]
+id = "knockback_delay"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_knockback_delay"
+source = "knockback_delay.rs"
+
+[[module]]
+id = "pvp_bot"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_pvp_bot"
+source = "pvp_bot.rs"
+
+[[module]]
+id = "rival_store"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_rival_store"
+source = "rival_store.rs"
+
+[[module]]
+id = "recipes"
+file = "crates/horizon-client/src/game/recipe_book.rs"
+name = "sunset_recipes"
+source = "recipes.rs"
+visibility = "pub(crate)"
+
+[[injection]]
+id = "place_recipe"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::recipe_book::Game<'_>::place_recipe"
+helper = "recipes_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "entry_index", ty = "usize", value = "entry_index" },
+]
+
+[[module]]
+id = "packet_mine"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_packet_mine"
+source = "packet_mine.rs"
+
+[[module]]
+id = "vein_miner"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_vein_miner"
+source = "vein_miner.rs"
+
+[[module]]
+id = "hands"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_hands"
+source = "hands.rs"
+
+[[module]]
+id = "duel"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_duel"
+source = "duel.rs"
+
+[[module]]
+id = "loadouts"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_loadouts"
+source = "loadouts.rs"
+
+[[module]]
+id = "parity"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_parity"
+source = "parity.rs"
+
+[[module]]
+id = "melee_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_melee_policy"
+source = "melee_policy.rs"
+
+[[module]]
+id = "mace_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_mace_policy"
+source = "mace_policy.rs"
+
+[[module]]
+id = "target_strafe"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_target_strafe"
+source = "target_strafe.rs"
+
+[[module]]
+id = "elytra_target"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_elytra_target"
+source = "elytra_target.rs"
+
+[[module]]
+id = "auto_mace"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_auto_mace"
+source = "auto_mace.rs"
+
+[[module]]
+id = "combat_collision"
+file = "crates/horizon-client/src/game/spear.rs"
+name = "sunset_combat_collision"
+source = "combat_collision.rs"
+visibility = "pub(crate)"
+
+[[injection]]
+id = "combat_use_hand"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::remote_use_item"
+helper = "combat_use_hand.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "hand", ty = "horizon_client::first_person::Hand", value = "hand" },
+]
+
+[[module]]
+id = "combat_inventory"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_combat_inventory"
+source = "combat_inventory.rs"
+
+[[module]]
+id = "inventory_policy"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_inventory_policy"
+source = "inventory_policy.rs"
+
+[[injection]]
+id = "chunk_packet"
+kind = "HEAD"
+target = "horizon_client::game::remote_chunks::ChunkFormat::column"
+helper = "chunk_packet_hook.rs"
+bindings = [
+  { name = "format", ty = "&ChunkFormat", value = "&*self" },
+  { name = "p", ty = "&play::LevelChunkWithLight", value = "p" },
+]
+
+[[injection]]
+id = "block_update"
+kind = "HEAD"
+target = "horizon_client::game::remote::Game<'_>::server_block"
+helper = "block_update_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "pos", ty = "[i32; 3]", value = "pos" },
+  { name = "state", ty = "i32", value = "state" },
+]
+
+[[module]]
+id = "debug"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_debug"
+source = "debug.rs"
+
+[[module]]
+id = "lifecycle"
+file = "crates/horizon-protocol/src/connection.rs"
+name = "sunset_lifecycle"
+source = "lifecycle.rs"
+visibility = "pub"
+
+# Panic takes Sunset's row out of Options > Mods while the screen may be open: the screen's
+# indices into the rows (private to options_ui) follow.
+[[module]]
+id = "mod_rows"
+file = "crates/horizon-client-render/src/options_ui.rs"
+name = "sunset_mod_rows"
+source = "mod_rows.rs"
+visibility = "pub"
+
+# The scoreboard sidebar's place and move offset, shared with the HUD's chat layout editor in the game crate.
+[[module]]
+id = "scoreboard_pos"
+file = "crates/horizon-client-render/src/hud_overlays.rs"
+name = "sunset_scoreboard_pos"
+source = "scoreboard_pos.rs"
+visibility = "pub"
+
+# The launcher's list leaves Sunset out while this game process runs after Panic.
+[[module]]
+id = "session"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_session"
+source = "session.rs"
+
+[[module]]
+id = "owned_clicks"
+file = "crates/horizon-client-input/src/interaction_input.rs"
+name = "sunset_owned_clicks"
+source = "input_queue.rs"
+visibility = "pub"
+
+[[injection]]
+id = "input_consumed"
+kind = "RETURN"
+target = "horizon_client::game::remote::Game<'_>::remote_handle_input"
+helper = "input_consumed.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }]
+
+[[injection]]
+id = "input_screen"
+kind = "RETURN"
+target = "horizon_client::game::play_input::Game<'_>::track_toggle_screens"
+helper = "input_screen.rs"
+bindings = [
+  { name = "value", ty = "()", value = "$value" },
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[[module]]
+id = "debug_wire_log"
+file = "crates/horizon-protocol/src/connection.rs"
+name = "sunset_wire"
+source = "debug_wire.rs"
+visibility = "pub"
+
+[[injection]]
+id = "debug_wire"
+kind = "HEAD"
+target = "horizon_protocol::connection::ConnWriter::send"
+helper = "debug_wire_hook.rs"
+bindings = [
+  { name = "body", ty = "&[u8]", value = "body" },
+]
+
+[[module]]
+id = "debug_chat_log"
+file = "crates/horizon-client-render/src/chat.rs"
+name = "sunset_chat_log"
+source = "debug_chat.rs"
+visibility = "pub"
+
+[[injection]]
+id = "debug_chat"
+kind = "HEAD"
+target = "horizon_client_render::chat::Chat::add"
+helper = "debug_chat_hook.rs"
+bindings = [
+  { name = "content", ty = "&crate::text::Text", value = "&content" },
+  { name = "source", ty = "crate::chat::ChatSource", value = "source" },
+]
+
+[[injection]]
+id = "debug_chat_signed"
+kind = "HEAD"
+target = "horizon_client_render::chat::Chat::add_signed"
+helper = "debug_chat_signed_hook.rs"
+bindings = [
+  { name = "content", ty = "&crate::text::Text", value = "&content" },
+]
+
+[[module]]
+id = "hud_bars"
+file = "crates/horizon-client/src/game.rs"
+name = "sunset_hud_bars"
+source = "hud_bars.rs"
+
+[[module]]
+id = "hunger_flags"
+file = "crates/horizon-client-render/src/hud_layout.rs"
+name = "sunset_hunger"
+source = "hunger_flags.rs"
+visibility = "pub"
+
+[[injection]]
+id = "hunger_bars"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::hud_layout::HealthHud::layout"
+helper = "hunger_hook.rs"
+bindings = [
+  { name = "hud", ty = "&mut HealthHud", value = "&mut *self" },
+  { name = "i", ty = "&HealthInputs", value = "i" },
+  { name = "w", ty = "i32", value = "w" },
+  { name = "h", ty = "i32", value = "h" },
+]
+
+[[injection]]
+id = "mount_hearts"
+kind = "RETURN"
+target = "horizon_client_render::hud_layout::vehicle_health"
+helper = "mount_hearts_hook.rs"
+bindings = [
+  { name = "value", ty = "Vec<GuiDraw>", value = "$value" },
+]
+
+[[injection]]
+id = "mount_xp"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client_render::hud_layout::experience_colored"
+helper = "mount_xp_hook.rs"
+bindings = [
+  { name = "number", ty = "Option<u32>", value = "number" },
+  { name = "outline", ty = "Option<u32>", value = "outline" },
+  { name = "w", ty = "i32", value = "w" },
+  { name = "h", ty = "i32", value = "h" },
+  { name = "progress", ty = "f32", value = "progress" },
+  { name = "level", ty = "i32", value = "level" },
+  { name = "bar", ty = "bool", value = "bar" },
+  { name = "width", ty = "&dyn Fn(&str) -> i32", value = "width" },
+]
+
+[[injection]]
+id = "item_durability"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::item_draw::Game<'_>::draw_item_model"
+helper = "durability_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+  { name = "stack", ty = "&ItemStack", value = "stack" },
+  { name = "x", ty = "f32", value = "x" },
+  { name = "y", ty = "f32", value = "y" },
+]
+
+[[injection]]
+id = "durability_line"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::stations::Game<'_>::draw_stack_tooltip_with"
+helper = "durability_line_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+  { name = "stack", ty = "&ItemStack", value = "stack" },
+  { name = "creative", ty = "bool", value = "creative" },
+  { name = "x", ty = "f32", value = "x" },
+  { name = "y", ty = "f32", value = "y" },
+  { name = "after_name", ty = "&Vec<(horizon_client::text::Text, u32)>", value = "&after_name" },
+]
+
+[[injection]]
+id = "auto_sign_open"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::sign_edit::Game<'_>::remote_open_sign_editor"
+helper = "auto_sign_hook.rs"
+bindings = [{ name = "p", ty = "&play::OpenSignEditor", value = "&p" }]

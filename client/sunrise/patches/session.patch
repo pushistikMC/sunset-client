@@ -1,0 +1,336 @@
+--- a/src/game/api.rs
++++ b/src/game/api.rs
+@@ -551,7 +551,7 @@
+     pub(crate) reason: String,
+     // The server said so (a kick, a shutdown), rather than the connection failing.
+     pub(crate) by_server: bool,
+-    // Horizon's Auto-reconnect will try again (it is on, and it was not a kick or ban).
++    // Sunrise has a retry scheduled for this connection.
+     pub(crate) retry: bool,
+ }
+
+@@ -1131,19 +1131,6 @@
+     }
+ }
+
+-// Horizon's own Auto-reconnect (Options > Extras), for this session: it retries a lost connection and a server
+-// shutting down or restarting (five tries, 5 to 60 seconds apart), never a kick or ban.
+-#[allow(dead_code)]
+-pub(super) fn auto_reconnect(game: &mut Game<'_>, on: bool) {
+-    if !RUNTIME.running() { return; }
+-    game.settings.extras.auto_reconnect = on;
+-}
+-
+-#[allow(dead_code)]
+-pub(super) fn auto_reconnect_on(game: &Game<'_>) -> bool {
+-    game.settings.extras.auto_reconnect
+-}
+-
+ // The safe stop: every module off, held keys let go, every plugin's tasks dropped and its on_stop run. `why` goes in
+ // chat and to the on_stop handlers. Sunset keeps running (modules can be turned on again); only Panic stops it for
+ // the rest of the game process.
+@@ -1457,9 +1444,9 @@
+     for event in events {
+         match event {
+             crate::game::sunset_packets::Connection::Joined => JOINED.store(true, Ordering::Relaxed),
+-            crate::game::sunset_packets::Connection::Left(reason, key, by_server) => {
++            crate::game::sunset_packets::Connection::Left(reason, _key, by_server) => {
+                 JOINED.store(false, Ordering::Relaxed);
+-                let retry = auto_reconnect_on(game) && sunrise_client::reconnect::allowed(&reason, key.as_deref(), by_server);
++                let retry = game.pending_retry.is_some() || game.retry_due.is_some();
+                 let d = Disconnect { reason, by_server, retry };
+                 each(9, |on| {
+                     if let On::Leave(f) = on {
+--- a/src/game/packet_tap.rs
++++ b/src/game/packet_tap.rs
+@@ -457,22 +457,10 @@
+     ENDS.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+ }
+
+-pub fn seen(serial: u64, events: &[Item]) {
+-    use ::sunset_core::client_brand as brand;
++pub fn seen(events: &[Item]) {
+     let scan_active = SCAN_ACTIVE.load(Ordering::Relaxed);
+     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+     for event in events.iter().filter_map(ev) {
+-        let brand_event = match event {
+-            Event::Reconfiguring => Some(brand::Event::Configuring),
+-            Event::Joined { .. } | Event::Reconfigured(_) => Some(brand::Event::Play),
+-            Event::Brand(name) if name == "horizon" => Some(brand::Event::HorizonBrand),
+-            Event::Packet(packet) if matches!(**packet, C::Login(_)) => Some(brand::Event::Login),
+-            Event::Disconnected { .. } | Event::Transfer { .. } => Some(brand::Event::Closed),
+-            _ => None,
+-        };
+-        if let Some(event) = brand_event {
+-            brand::seen(serial, event);
+-        }
+         // Server Scan: the command tree the server sent (none yet on a new connection).
+         match event {
+             Event::Joined { .. } => crate::game::remote::sunset_server_scan_remote::server_tree(None),
+@@ -492,12 +480,6 @@
+                     crate::game::sunset_util::block_acked(Some(ack.sequence));
+                 }
+             }
+-            _ => {}
+-        }
+-        // Streamer Mode: whose skin each player-list entry came with, as it arrives (a new connection forgets them).
+-        match event {
+-            Event::Joined { .. } => crate::game::sunset_streamer_mode::joined(),
+-            Event::Packet(p) => crate::game::sunset_streamer_mode::packet(p),
+             _ => {}
+         }
+         scan_seen(event, scan_active);
+@@ -990,7 +972,7 @@
+         let new = backtrack_hold(session, new);
+         let new = hold(session, new);
+         let new = stall_hold(session, new);
+-        seen(session.serial(), &new);
++        seen(&new);
+         gui_move_hold(new)
+     } else {
+         let new = backtrack_hold(session, new);
+--- a/src/mixins/packet_tap_hook.rs
++++ b/src/mixins/packet_tap_hook.rs
+@@ -1,21 +1,13 @@
+-// Before the game takes in what the server sent: the new events are taken in here first, through Sunset
+-// (crate::game::sunset_packets::poll: copies for Crystal Aura, Anchor Aura and the plugin API, what Anti trap drops, what
+-// Backtrack and Knockback Delay hold with their receive credit, GUI Move's held inventory updates and Client Spoofer's
+-// watch for the Login packets its join packets follow), and what is left joins the game's backlog in order. The game's
+-// own take a moment later finds only what arrived in between.
++// Process newly credited events once before appending them to the game's backlog.
+ fn sunset_packet_tap(game: &mut Game<'_>) {
+     let Some(r) = game.remote.as_mut() else {
+         return;
+     };
+     let mut fresh = std::collections::VecDeque::new();
+     r.receive_credited_backlog(&mut fresh);
+-    // The game stamps each event with the time it took it in (its backlog's BACKLOG_LIMIT counts from it). What is
+-    // new here was all taken in now; what Sunset held before and lets go now joins with that same time.
+-    let now = fresh.front().map_or_else(std::time::Instant::now, |(_, at)| *at);
+-    let mut items: std::collections::VecDeque<_> = fresh.into_iter().map(|(item, _)| item).collect();
+-    crate::game::sunset_packets::poll(&r.session, &mut items, 0);
+-    if r.backlog.is_empty() && !items.is_empty() {
+-        r.backlog_since = Some(now);
++    crate::game::sunset_packets::poll(&r.session, &mut fresh, 0);
++    if r.backlog.is_empty() && !fresh.is_empty() {
++        r.backlog_since = Some(std::time::Instant::now());
+     }
+-    r.backlog.extend(items.into_iter().map(|item| (item, now)));
++    r.backlog.extend(fresh);
+ }
+--- a/src/mixins/vanish_connect.rs
++++ b/src/mixins/vanish_connect.rs
+@@ -1,4 +1,4 @@
+-// Anti Vanish keeps a watchlist per server, and Client Spoofer picks the brand for it: the address being joined.
++// Keep server-specific module state scoped to the connection being opened.
+ fn sunset_vanish_connect(game: &Game<'_>, address: &str) {
+     if !::sunset_core::lifecycle::RUNTIME.running() { return; }
+
+@@ -8,5 +8,4 @@
+     crate::game::sunset_meshcache_warm::reset();
+     crate::game::sunset_server_scan::connecting(address);
+     crate::game::sunset_sky::forget();
+-    crate::game::sunset_client_spoofer::connecting(address);
+ }
+--- a/src/mixins/screen_keys_hook.rs
++++ b/src/mixins/screen_keys_hook.rs
+@@ -1,7 +1,5 @@
+-// The keys the tick's move takes (after the PlayerInput the server hears was made from the real ones):
+-// GUI Move behind a screen takes the move keys held; a scale, a freeze or a stopped sprint from Sunset's movement.
+-// What it decided for the player itself is applied once the game synced the player (screen_move_hook.rs).
+-fn sunset_screen_keys(value: Keys) -> Keys {
++// Process the movement keys when the native input providers have finished.
++fn sunset_screen_keys(value: sunrise_client::sprint::Keys) -> sunrise_client::sprint::Keys {
+     if !::sunset_core::lifecycle::RUNTIME.running() {
+         return value;
+     }
+@@ -17,7 +15,7 @@
+         sprint: keys.sprint,
+         analog: keys.analog,
+     };
+-    let screen = ::sunset_core::motion::screen_keys(core).map(|k| Keys {
++    let screen = ::sunset_core::motion::screen_keys(core).map(|k| sunrise_client::sprint::Keys {
+         forward: k.forward,
+         backward: k.backward,
+         left: k.left,
+--- a/src/mixins/screen_move_hook.rs
++++ b/src/mixins/screen_move_hook.rs
+@@ -2,19 +2,21 @@
+ // No Slow's Grim and Skip modes, the slowdown of a knockback hit (Player.attack: the speed across cut to 0.6 for
+ // each, the sprint stopped), a stopped sprint, and Scaffold's movement correction (the move goes by the yaw the
+ // server is told; the view comes back after the move, screen_keys_after.rs).
+-fn sunset_screen_move(game: &mut Game<'_>) {
++fn sunset_screen_move(game: &mut Game<'_>) -> std::ops::ControlFlow<()> {
+     if !::sunset_core::lifecycle::RUNTIME.running() {
+-        return;
++        return std::ops::ControlFlow::Continue(());
+     }
+     let Some(pending) = ::sunset_core::motion::take_pending_move() else {
+-        return;
++        return std::ops::ControlFlow::Continue(());
+     };
++    // Taking the pending move first makes re-entry run only the original sync.
++    game.sync_player_body();
+     let hits = ::sunset_core::motion::take_attack_slow().min(5);
+     if game.screen == Screen::Dead || game.sleeping.is_some() || game.riding.is_some() {
+-        return;
++        return std::ops::ControlFlow::Break(());
+     }
+     let Some(player) = game.player.as_mut() else {
+-        return;
++        return std::ops::ControlFlow::Break(());
+     };
+     if (player.item_use_speed.is_some() || pending.block_scale.is_some()) && ::sunset_core::motion::no_slow_grim() {
+         ::sunset_core::motion::set_across(None);
+@@ -36,4 +38,5 @@
+         ::sunset_core::motion::set_restore_yaw(Some(player.yaw));
+         player.yaw = yaw;
+     }
++    std::ops::ControlFlow::Break(())
+ }
+--- a/src/game/runtime_tick.rs
++++ b/src/game/runtime_tick.rs
+@@ -15,7 +15,6 @@
+     let in_order = running() && game.native_on(ID) && with(|s| s.module(PACKET_ORDER).is_some_and(|m| m.on));
+     order_tick_start(game, in_order);
+     finish_shutdown(game);
+-    super::sunset_client_spoofer::observe();
+     super::sunset_baritone::maintain(game);
+     if !running() { return; }
+     sync_binds(game);
+@@ -359,7 +358,7 @@
+             options.selected_key.is_none()
+                 && !matches!(options.page(), Page::Video | Page::Controls | Page::KeyBinds | Page::Language | Page::Packs)
+         }
+-        Screen::Creative => m.p("Mode") != "GrimAC" && game.creative_screen.tabs.get(game.creative_screen.selected).is_some_and(|t| !t.search),
++        Screen::Creative => m.p("Mode") != "GrimAC" && !game.creative_screen.tab().search,
+         _ => false,
+     }
+ }
+@@ -372,8 +371,6 @@
+     // Game in this process; its missing player/window must not retire the window client's workers.
+     if game.sunset_window() {
+         super::sunset_baritone::post_tick(game);
+-        super::sunset_seedcracker::maintain(game);
+-        super::sunset_ore_sim::maintain(game);
+     }
+     finish_shutdown(game);
+     if !running() { return; }
+@@ -824,14 +821,11 @@
+     super::sunset_sound_detector::tick(game, mods.iter().find(|m| m.name == super::sunset_sound_detector::NAME && m.on));
+     super::sunset_gear::tick(game, &mods);
+     super::sunset_new_chunks::tick(game, &mods);
+-    super::sunset_seedcracker::tick(game, get(super::sunset_ore_sim::NAME));
+-    super::sunset_ore_sim::tick(game, &mods);
+     super::sunset_world_parity::tick(game, &mods);
+     super::sunset_packet_mine::tick(game);
+     super::sunset_extras::tick(game, &mods);
+     super::sunset_vanish::tick(game, mods.iter().find(|m| m.name == "Anti Vanish" && m.on));
+     super::sunset_server_scan::tick(game, mods.iter().find(|m| m.name == "Server Scan" && m.on));
+-    super::sunset_client_spoofer::tick(game, mods.iter().find(|m| m.name == super::sunset_client_spoofer::NAME && m.on));
+     crit_tick(game);
+     // Elytra Target's look first: Kill Aura hits by it.
+     super::sunset_elytra_target::post_tick(game);
+--- a/src/mixins/sky_frame.rs
++++ b/src/mixins/sky_frame.rs
+@@ -1,12 +1,8 @@
+ // Before drawing: the time and weather asked for, as a module may have turned on or off in a tick; also on the title
+ // screen, where nothing is left of the last world. RF Click learns whether you type; .goto stops or reports; Offhand's
+-// Auto Totem clicks, between ticks as a screen's clicks are; plugins hear of joins and disconnects; Streamer Mode's
+-// names to hide (on the title screen too); the chat's suggestions for . commands.
++// Auto Totem clicks, between ticks as a screen's clicks are; plugins hear of joins and disconnects; the chat's suggestions for . commands.
+ fn sunset_sky_frame(game: &mut crate::game::Game<'_>) {
+     crate::game::sunset_packets::register();
+-    crate::game::sunset_streamer::register();
+-    crate::game::sunset_atmosphere_renderer::register();
+-    crate::game::sunset_render::register();
+     crate::game::sunset::finish_shutdown(game);
+     crate::game::sunset_baritone::maintain(game);
+     if !::sunset_core::lifecycle::RUNTIME.running() { return; }
+@@ -20,6 +16,5 @@
+     crate::game::sunset_combat_inventory::frame(game);
+     crate::game::sunset_api::frame(game);
+     if !crate::game::sunset::running() { return; }
+-    crate::game::sunset_streamer_mode::frame(game);
+     crate::game::sunset_chat_suggest::frame(game);
+ }
+--- a/src/mixins/tick.rs
++++ b/src/mixins/tick.rs
+@@ -2,5 +2,4 @@
+ fn sunset_tick(game: &mut crate::game::Game<'_>) {
+     crate::game::sunset::post_tick(game);
+     crate::game::remote::sunset_tab_marks::apply(game, ::sunset_core::lifecycle::RUNTIME.running());
+-    crate::game::sunset_client_spoofer::pack_tick(game);
+ }
+--- a/src/game/debug.rs
++++ b/src/game/debug.rs
+@@ -17,7 +17,7 @@
+ pub(super) const NAME: &str = "Debug Report";
+ // tools/pack.py writes the commit it packs here; a build straight from the source folder says so.
+ const COMMIT: &str = "unpacked";
+-const HORIZON_PIN: &str = "9defaa0 (main 2e7d2c6 + Sunset's hooks)";
++const SUNRISE_PIN: &str = "@SUNRISE_REVISION@ (stock nightly)";
+
+ pub(super) fn defaults() -> Vec<Module> {
+     vec![
+@@ -130,7 +130,6 @@
+     super::sunset::trigger_report(game, &mut out);
+     super::sunset_player::inventory_report(&mut out);
+     super::sunset_flight::report(&mut out);
+-    super::sunset_streamer_mode::report(&mut out);
+     wire_sequence(&mut out);
+     anticheat(&mut out, &chat);
+     // The packet log gets up to two fifths of the room, the chat what is left.
+@@ -157,7 +156,7 @@
+
+ fn header(out: &mut String, game: &Game<'_>) {
+     let _ = writeln!(out, "\n## Versions and server");
+-    let _ = writeln!(out, "- Sunset: {} (commit {COMMIT}), made for Horizon {HORIZON_PIN}", super::sunset::VERSION);
++    let _ = writeln!(out, "- Sunset: {} (commit {COMMIT}), made for Sunrise {SUNRISE_PIN}", super::sunset::VERSION);
+     let _ = writeln!(
+         out,
+         "- Horizon: {} (commit {})",
+@@ -199,9 +198,7 @@
+     match game.screen {
+         Sc::Playing => "none (playing)",
+         Sc::GameModeSwitcher => "game mode switcher",
+-        Sc::EmoteWheel => "emote wheel",
+         Sc::HudEditor => "HUD widget editor",
+-        Sc::Studio => "Horizon Studio script screen",
+         Sc::Paused => "pause menu",
+         Sc::Options => "options",
+         Sc::Chat => "chat",
+--- a/src/mixins/debug_chat_signed_hook.rs
++++ b/src/mixins/debug_chat_signed_hook.rs
+@@ -1,9 +1,8 @@
+ // Debug Report's chat log (and plugins' on_chat): a player's message, which comes into the chat by its own path.
+-// Streamer Mode: then its names are replaced.
+ fn sunset_debug_chat_signed(value: sunrise_client::text::Text) -> sunrise_client::text::Text {
+     if !::sunset_core::lifecycle::RUNTIME.running() {
+         return value;
+     }
+     ::sunset_core::chat_log::added(&value.strip_legacy().plain(), sunrise_client::chat::ChatSource::Player as u8);
+-    crate::game::sunset_streamer::protect(&value).unwrap_or(value)
++    value
+ }
+--- a/src/bridge.rs
++++ b/src/bridge.rs
+@@ -31,8 +31,3 @@
+
+ // A configuration custom payload (sunrise_client::net::receive_brand): &CustomPayload.
+ pub static CONFIG_PAYLOAD: Hook<fn(Ptr)> = Hook::new();
+-// The renderer giving up its surface (Renderer::release_surface): &mut Renderer.
+-pub static RELEASE_SURFACE: Hook<fn(Ptr)> = Hook::new();
+-// Streamer Mode: a chat line coming into the chat (sunrise_client::chat::Chat::add): &mut Text, its names replaced in
+-// place.
+-pub static STREAMER_TEXT: Hook<fn(Ptr)> = Hook::new();
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -8,7 +8,6 @@
+ pub mod block_overlay;
+ pub mod bridge;
+ pub mod chat_log;
+-pub mod client_brand;
+ pub mod fog;
+ pub mod font;
+ pub mod font_data;

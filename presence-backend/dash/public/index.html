@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sunset Presence</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+  <main>
+    <header class="site-header">
+      <h1><span>Sunset</span> Presence</h1>
+      <div class="header-actions">
+        <p id="status" class="muted" role="status">Loading analytics…</p>
+        <button id="refresh" type="button">Refresh</button>
+      </div>
+    </header>
+    <noscript>Enable JavaScript to view the dashboard.</noscript>
+
+    <div id="report" hidden>
+      <div class="toolbar">
+        <div id="streams" class="segments streams" role="group" aria-label="Analytics view">
+          <button type="button" data-stream="users" aria-pressed="true">Users</button>
+          <button type="button" data-stream="pings" aria-pressed="false">Pings</button>
+        </div>
+        <div id="ranges" class="segments ranges" role="group" aria-label="Completed UTC days">
+          <button type="button" data-days="7" aria-pressed="false">7 days</button>
+          <button type="button" data-days="14" aria-pressed="false">14 days</button>
+          <button type="button" data-days="30" aria-pressed="false">30 days</button>
+          <button type="button" data-days="90" aria-pressed="false">90 days</button>
+        </div>
+      </div>
+      <p id="view-description" class="lede"></p>
+      <p id="check-warning" class="note caution" hidden></p>
+
+      <dl id="metrics" class="metrics panel"></dl>
+
+      <section class="panel insights" aria-labelledby="insights-title">
+        <h2 id="insights-title">At a glance</h2>
+        <ul id="insights"></ul>
+      </section>
+
+      <section class="panel chart-panel" aria-labelledby="activity-title">
+        <div class="section-header">
+          <div>
+            <h2 id="activity-title"></h2>
+            <p id="metric-description" class="muted"></p>
+          </div>
+          <select id="metric" aria-label="Chart metric"></select>
+        </div>
+        <div class="chart-legend">
+          <span><i class="line-current"></i><span id="current-legend"></span></span>
+          <span id="previous-legend"><i class="line-previous"></i><span></span></span>
+          <span id="average-legend"><i class="line-average"></i><span></span></span>
+        </div>
+        <p id="coverage" class="caution coverage" hidden></p>
+        <div id="plot-area" class="plot" tabindex="0" role="group" aria-roledescription="chart"
+             aria-label="Daily chart. Use the left and right arrow keys to read each day.">
+          <svg id="plot" aria-hidden="true"></svg>
+          <div id="tooltip" class="tooltip" hidden></div>
+          <p id="chart-empty" class="plot-empty muted" hidden></p>
+        </div>
+        <p id="chart-live" class="visually-hidden" aria-live="polite"></p>
+        <details class="chart-data">
+          <summary>Daily values</summary>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Daily values">
+            <table>
+              <thead><tr><th scope="col">Date</th><th scope="col">Value</th><th scope="col" data-previous>Previous date</th><th scope="col" data-previous>Value</th></tr></thead>
+              <tbody id="daily-table"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section id="hours-panel" class="panel chart-panel" aria-labelledby="hours-title">
+        <h2 id="hours-title">Online by time of day</h2>
+        <p id="hours-description" class="muted"></p>
+        <div class="bars">
+          <svg id="hours" aria-hidden="true"></svg>
+        </div>
+        <details class="chart-data">
+          <summary>Hourly values</summary>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Hourly values">
+            <table>
+              <thead><tr><th scope="col">Hour (UTC)</th><th scope="col">Online on average</th></tr></thead>
+              <tbody id="hours-table"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel breakdown" aria-labelledby="mix-title">
+        <div class="section-header">
+          <div>
+            <h2 id="mix-title">Versions and platforms</h2>
+            <p id="mix-description" class="muted"></p>
+          </div>
+        </div>
+        <div class="mix-layout">
+          <section aria-labelledby="version-title">
+            <h3 id="version-title">Sunset version</h3>
+            <div id="versions"></div>
+          </section>
+          <section aria-labelledby="platform-title">
+            <h3 id="platform-title">Platform</h3>
+            <div id="platforms"></div>
+          </section>
+        </div>
+      </section>
+
+      <details class="panel disclosure">
+        <summary>Weekly and monthly users</summary>
+        <p class="muted">Unique installations that joined a world in each UTC week (Monday to Sunday) and month.</p>
+        <div id="calendar" class="mix-layout calendar"></div>
+      </details>
+    </div>
+
+    <details id="pipeline" class="panel disclosure" hidden>
+      <summary id="pipeline-title">Data checks and collection</summary>
+      <ul id="checks" class="checks"></ul>
+      <p id="last-event" class="muted"></p>
+      <p id="health"></p>
+    </details>
+
+    <footer>
+      <details>
+        <summary>How counts work</summary>
+        <ul>
+          <li>Sunset sends an anonymous <strong>ping</strong> when a player joins a world and about every 10 minutes while they stay in one. Nothing is sent from the title screen, so installations that never join a world are not counted.</li>
+          <li>Each ping flags whether it is the installation’s first of the UTC day, ISO week, month and ever. <strong>Users</strong> adds those flags up, so daily, weekly and monthly users are unique installations (not people) and <strong>new installs</strong> are first pings ever.</li>
+          <li><strong>Pings</strong> describes time in-world. One installation sends one ping per 10 minutes, so the pings in a 10-minute bucket approximate how many were <strong>online at once</strong>, and each ping stands for about 10 minutes of play. <em>Daily users</em> and <em>online</em> answer different questions: 25 users in a day can mean 1–2 online at a time.</li>
+          <li>Shares in “Versions and platforms” use user-days: one installation on three days counts three times. Changes are percentage points (pts) of share against the previous period.</li>
+          <li>Comparisons need reports on every day of both periods. Days without reports appear as gaps. Delivery failures and reset local files can affect counts; the data checks look for impossible combinations.</li>
+          <li>Pings contain the Sunset version, OS family and these flags only. Presence sessions, player UUIDs and servers are not in this dataset.</li>
+        </ul>
+      </details>
+    </footer>
+  </main>
+</body>
+</html>

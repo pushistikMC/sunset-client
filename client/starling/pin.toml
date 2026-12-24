@@ -1,0 +1,141 @@
+# Starling 0.9.3 (arm64-v8a) native .smod port pin.
+# Generated and verified against starling-client/starling tag v0.9.3.
+game = "26.3"
+starling_tag = "v0.9.3"
+starling_version = "0.9.3"
+abi = "arm64-v8a"
+sunrise = "e8f7d1528fd3384287110e52b62f770e0bae0df6"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+mixins_patch_sha256 = "c4a46bf9564e024727ff7c1661bdab68336971aa00e663e2c0ad54431dbd92d7"
+
+# Modules whose target file does not exist in Starling 0.9.3.
+skip_modules = ["sort_buttons"]
+
+# Mixins whose target function was removed/refactored in Starling 0.9.3.
+skip_mixins = [
+    "crosshair_draw",
+    "crosshair_rect",
+    "debug_chat_signed",
+    "equip-legacy",
+    "hunger_bars",
+    "mount_hearts",
+    "mouse_key",
+    "multitask_click",
+    "press",
+    "screen_keys",
+    "sort",
+    "sort_draw",
+    "sort_press",
+    "swing-hand",
+    "zoom-fov",
+    "zoom-turn",
+]
+
+# Remap Sunrise nightly module files to Starling 0.9.3 split crates.
+[files]
+"crates/sunrise-client/src/game.rs" = "crates/sunrise-client-gameplay/src/game.rs"
+"crates/sunrise-client/src/game/items/fishing.rs" = "crates/sunrise-client-gameplay/src/game/items/fishing.rs"
+"crates/sunrise-client/src/game/items/recipe_book.rs" = "crates/sunrise-client-gameplay/src/game/items/recipe_book.rs"
+"crates/sunrise-client/src/game/items/spear.rs" = "crates/sunrise-gameplay-common/src/game/items/spear.rs"
+"crates/sunrise-client/src/game/network/remote/mod.rs" = "crates/sunrise-client-gameplay/src/game/network/remote/mod.rs"
+"crates/sunrise-client/src/game/runtime/agent/mod.rs" = "crates/sunrise-client-gameplay/src/game/runtime/agent/mod.rs"
+
+# Remap Sunrise nightly mixin targets to Starling 0.9.3 exact module/impl paths.
+[targets]
+"sunrise_client::game::Game<'_>::hud_layers" = "sunrise_client_gameplay::game::game_client::ClientGame<'_>::hud_layers"
+"sunrise_client::game::Game<'_>::mob_hit" = "sunrise_gameplay_common::game::entities::pick_ray::mob_hit"
+"sunrise_client::game::Game<'_>::pick" = "sunrise_gameplay_common::game::entities::pick_ray::CommonGame<'_>::pick"
+"sunrise_client::game::Game<'_>::reach" = "sunrise_gameplay_common::game::CommonGame<'_>::reach"
+"sunrise_client::game::Game<'_>::sync_player_body" = "sunrise_gameplay_common::game::sync_player_body"
+"sunrise_client::game::Game<'_>::tick" = "sunrise_gameplay_common::game::CommonGame<'_>::tick"
+"sunrise_client::game::chat::Game<'_>::chat_click" = "sunrise_client_gameplay::game::interface::chat::ClientGame<'_>::chat_click"
+"sunrise_client::game::chat::Game<'_>::chat_key_code" = "sunrise_client_gameplay::game::interface::chat::ClientGame<'_>::chat_key_code"
+"sunrise_client::game::chat::Game<'_>::chat_scroll" = "sunrise_client_gameplay::game::interface::chat::ClientGame<'_>::chat_scroll"
+"sunrise_client::game::chat::Game<'_>::handle_chat_input" = "sunrise_client_gameplay::game::interface::chat::ClientGame<'_>::handle_chat_input"
+"sunrise_client::game::chat::Game<'_>::toggle_hide_gui" = "sunrise_client_gameplay::game::interface::chat::ClientGame<'_>::toggle_hide_gui"
+"sunrise_client::game::dialogs::Game<'_>::draw_dialog" = "sunrise_client_gameplay::game::interface::dialogs::ClientGame<'_>::draw_dialog"
+"sunrise_client::game::extras::Game<'_>::draw_extras" = "sunrise_client_gameplay::game::interface::extras::ClientGame<'_>::draw_extras"
+"sunrise_client::game::follow_keymap" = "sunrise_client_gameplay::game::runtime::window_handler::follow_keymap"
+"sunrise_client::game::fov::Game<'_>::bob_matrix" = "sunrise_client_gameplay::game::interface::fov::ClientGame<'_>::bob_matrix"
+"sunrise_client::game::frame_geometry::Game<'_>::celestial_geometry" = "sunrise_client_gameplay::game::interface::frame_geometry::ClientGame<'_>::celestial_geometry"
+"sunrise_client::game::frame_geometry::Game<'_>::first_person_arm" = "sunrise_client_gameplay::game::interface::frame_geometry::ClientGame<'_>::first_person_arm"
+"sunrise_client::game::frames::Game<'_>::before_block" = "sunrise_gameplay_common::game::entities::pick_ray::before_block"
+"sunrise_client::game::hand::Game<'_>::tick_hand" = "sunrise_client_gameplay::game::items::hand::ClientGame<'_>::tick_hand"
+"sunrise_client::game::inventory_input::Game<'_>::has_shift_down" = "sunrise_client_gameplay::game::interface::inventory_input::ClientGame<'_>::has_shift_down"
+"sunrise_client::game::item_draw::Game<'_>::draw_item_model" = "sunrise_client_gameplay::game::interface::item_draw::ClientGame<'_>::draw_item_model"
+"sunrise_client::game::item_draw::Game<'_>::submit_item_world" = "sunrise_client_gameplay::game::interface::item_draw::ClientGame<'_>::submit_item_world"
+"sunrise_client::game::lan_particles::Game<'_>::remote_explode" = "sunrise_client_gameplay::game::network::lan_particles_client::ClientGame<'_>::remote_explode"
+"sunrise_client::game::mounts::Game<'_>::jumpable_mount" = "sunrise_client_gameplay::game::mobs::mounts_client::ClientGame<'_>::jumpable_mount"
+"sunrise_client::game::native_hooks::Game<'_>::native_page_settings" = "sunrise_client_gameplay::game::native_hooks::mod_client::ClientGame<'_>::native_page_settings"
+"sunrise_client::game::native_hooks::Game<'_>::native_setting_event" = "sunrise_client_gameplay::game::native_hooks::mod_client::ClientGame<'_>::native_setting_event"
+"sunrise_client::game::native_hooks::Game<'_>::observe_client_packet" = "sunrise_client_gameplay::game::native_hooks::mod_client::ClientGame<'_>::observe_client_packet"
+"sunrise_client::game::native_hooks::base::Game<'_>::native_biome_colors" = "sunrise_client_gameplay::game::native_hooks::base_client::ClientGame<'_>::native_biome_colors"
+"sunrise_client::game::native_hooks::base::Game<'_>::native_block_highlight" = "sunrise_client_gameplay::game::native_hooks::base_client::ClientGame<'_>::native_block_highlight"
+"sunrise_client::game::native_hooks::base::Game<'_>::native_mouse_scrolling" = "sunrise_client_gameplay::game::native_hooks::base_client::ClientGame<'_>::native_mouse_scrolling"
+"sunrise_client::game::native_hooks::base::Game<'_>::native_text" = "sunrise_client_gameplay::game::native_hooks::base_client::ClientGame<'_>::native_text"
+"sunrise_client::game::native_hooks::client_tick_post::Game<'_>::native_client_tick_post" = "sunrise_client_gameplay::game::native_hooks::client_tick_post::ClientGame<'_>::native_client_tick_post"
+"sunrise_client::game::native_hooks::draw_measures::Game<'_>::native_text_width" = "sunrise_client_gameplay::game::native_hooks::draw_measures_client::ClientGame<'_>::native_text_width"
+"sunrise_client::game::native_hooks::render_frame_pre::Game<'_>::native_render_frame_pre" = "sunrise_client_gameplay::game::native_hooks::render_frame_pre::ClientGame<'_>::native_render_frame_pre"
+"sunrise_client::game::options::Game<'_>::observe_fullscreen" = "sunrise_client_gameplay::game::interface::options::ClientGame<'_>::observe_fullscreen"
+"sunrise_client::game::packs::Game<'_>::apply_staged_pack" = "sunrise_client_gameplay::game::world::packs::ClientGame<'_>::apply_staged_pack"
+"sunrise_client::game::packs::Game<'_>::drop_pack_file" = "sunrise_client_gameplay::game::world::packs::ClientGame<'_>::drop_pack_file"
+"sunrise_client::game::passengers::Game<'_>::seat_own_stands" = "sunrise_client_gameplay::game::entities::passengers_client::ClientGame<'_>::seat_own_stands"
+"sunrise_client::game::perspective::Game<'_>::camera_view" = "sunrise_client_gameplay::game::interface::perspective::ClientGame<'_>::camera_view"
+"sunrise_client::game::perspective::Game<'_>::cycle_camera" = "sunrise_client_gameplay::game::interface::perspective::ClientGame<'_>::cycle_camera"
+"sunrise_client::game::perspective::Game<'_>::turn_player" = "sunrise_client_gameplay::game::interface::native_client_input::ClientGame<'_>::turn_player"
+"sunrise_client::game::play_input::Game<'_>::key_press_canceled" = "sunrise_client_gameplay::game::interface::play_input::ClientGame<'_>::key_press_canceled"
+"sunrise_client::game::play_input::Game<'_>::mapped_key" = "sunrise_client_gameplay::game::interface::play_input::ClientGame<'_>::mapped_key"
+"sunrise_client::game::play_input::Game<'_>::play_mouse" = "sunrise_client_gameplay::game::interface::play_input::ClientGame<'_>::play_mouse"
+"sunrise_client::game::play_input::Game<'_>::track_toggle_screens" = "sunrise_client_gameplay::game::interface::play_input::ClientGame<'_>::track_toggle_screens"
+"sunrise_client::game::player_spawn::Game<'_>::spawn_player" = "sunrise_gameplay::game::world::player_spawn::ServerGame::spawn_player"
+"sunrise_client::game::pointer_capture::Game<'_>::apply_mouse_look" = "sunrise_client_gameplay::game::interface::pointer_capture::ClientGame<'_>::apply_mouse_look"
+"sunrise_client::game::recipe_book::Game<'_>::place_book_recipe" = "sunrise_client_gameplay::game::items::recipe_book::ClientGame<'_>::place_book_recipe"
+"sunrise_client::game::remote::Game<'_>::enter_remote_dimension" = "sunrise_client_gameplay::game::network::remote::session_client::ClientGame<'_>::enter_remote_dimension"
+"sunrise_client::game::remote::Game<'_>::handle_command_suggestions" = "sunrise_client_gameplay::game::network::remote::commands_client::ClientGame<'_>::handle_command_suggestions"
+"sunrise_client::game::remote::Game<'_>::poll_remote" = "sunrise_client_gameplay::game::network::remote::mod_client::ClientGame<'_>::poll_remote"
+"sunrise_client::game::remote::Game<'_>::remote_handle_input" = "sunrise_client_gameplay::game::network::remote::interaction_actions_client::ClientGame<'_>::remote_handle_input"
+"sunrise_client::game::remote::Game<'_>::remote_send_state" = "sunrise_client_gameplay::game::network::remote::sync_client::ClientGame<'_>::remote_send_state"
+"sunrise_client::game::remote::Game<'_>::remote_teleport" = "sunrise_client_gameplay::game::network::remote::sync_client::ClientGame<'_>::remote_teleport"
+"sunrise_client::game::remote::Game<'_>::send" = "sunrise_client_gameplay::game::network::remote::mod_client::ClientGame<'_>::send"
+"sunrise_client::game::remote::Game<'_>::spawn_entity" = "sunrise_client_gameplay::game::network::remote::tracking_client::ClientGame<'_>::spawn_entity"
+"sunrise_client::game::remote::break_prediction::Game<'_>::server_block" = "sunrise_client_gameplay::game::network::remote::break_prediction_client::ClientGame<'_>::server_block"
+"sunrise_client::game::remote::connection::Game<'_>::connection_starts" = "sunrise_client_gameplay::game::network::remote::connection_client::ClientGame<'_>::connection_starts"
+"sunrise_client::game::remote::connection::Game<'_>::follow_retry" = "sunrise_client_gameplay::game::network::remote::connection_client::ClientGame<'_>::follow_retry"
+"sunrise_client::game::remote::interaction_actions::Game<'_>::remote_continue_attack" = "sunrise_client_gameplay::game::network::remote::interaction_actions_client::ClientGame<'_>::remote_continue_attack"
+"sunrise_client::game::remote::interaction_actions::Game<'_>::remote_start_attack" = "sunrise_client_gameplay::game::network::remote::interaction_actions_client::ClientGame<'_>::remote_start_attack"
+"sunrise_client::game::remote::interaction_actions::Game<'_>::remote_use" = "sunrise_client_gameplay::game::network::remote::interaction_actions_client::ClientGame<'_>::remote_use"
+"sunrise_client::game::remote::menu_interactions::Game<'_>::remote_menu_ops" = "sunrise_client_gameplay::game::network::remote::menu_interactions_client::ClientGame<'_>::remote_menu_ops"
+"sunrise_client::game::remote::menu_interactions::Game<'_>::remote_menu_state" = "sunrise_client_gameplay::game::network::remote::menu_interactions_client::ClientGame<'_>::remote_menu_state"
+"sunrise_client::game::remote::menu_interactions::Game<'_>::remote_quick_move_all" = "sunrise_client_gameplay::game::network::remote::menu_interactions_client::ClientGame<'_>::remote_quick_move_all"
+"sunrise_client::game::remote::menu_interactions::Game<'_>::remote_throw" = "sunrise_client_gameplay::game::network::remote::menu_interactions_client::ClientGame<'_>::remote_throw"
+"sunrise_client::game::remote::use_item::Game<'_>::remote_use_item" = "sunrise_client_gameplay::game::network::remote::use_item_client::ClientGame<'_>::remote_use_item"
+"sunrise_client::game::remote_chunks::ChunkFormat::column" = "sunrise_client_gameplay::remote::chunks::ChunkFormat::column"
+"sunrise_client::game::remote_removal::Game<'_>::remove_entities" = "sunrise_client_gameplay::game::network::remote_removal::ClientGame<'_>::remove_entities"
+"sunrise_client::game::remote_vehicles::Game<'_>::remote_ride" = "sunrise_client_gameplay::game::network::remote_vehicles::ClientGame<'_>::remote_ride"
+"sunrise_client::game::render_settings::Game<'_>::rebuild_renderer" = "sunrise_client_gameplay::game::interface::render_settings::ClientGame<'_>::rebuild_renderer"
+"sunrise_client::game::render_tick::Game<'_>::frame_fog" = "sunrise_client_gameplay::game::interface::render_tick::ClientGame<'_>::frame_fog"
+"sunrise_client::game::render_tick::Game<'_>::tick_particles" = "sunrise_client_gameplay::game::interface::render_tick::ClientGame<'_>::tick_particles"
+"sunrise_client::game::scoreboard::Game<'_>::draw_scoreboard" = "sunrise_client_gameplay::game::interface::scoreboard::mod_client::ClientGame<'_>::draw_scoreboard"
+"sunrise_client::game::scoreboard::local_tab_players" = "sunrise_gameplay::game::interface::scoreboard::local_tab_players"
+"sunrise_client::game::screen_backgrounds::Game<'_>::draw_screen_phase" = "sunrise_client_gameplay::game::interface::screen_backgrounds_client::ClientGame<'_>::draw_screen_phase"
+"sunrise_client::game::screen_backgrounds::Game<'_>::render_transparent_background" = "sunrise_client_gameplay::game::interface::screen_backgrounds_client::ClientGame<'_>::render_transparent_background"
+"sunrise_client::game::sign_edit::Game<'_>::remote_open_sign_editor" = "sunrise_client_gameplay::game::interface::sign_edit::ClientGame<'_>::remote_open_sign_editor"
+"sunrise_client::game::stations::Game<'_>::draw_slot_tooltip" = "sunrise_client_gameplay::game::blocks::stations::ClientGame<'_>::draw_slot_tooltip"
+"sunrise_client::game::stations::tooltip::Game<'_>::draw_stack_tooltip_with" = "sunrise_client_gameplay::game::blocks::stations::tooltip::draw_stack_tooltip_with"
+"sunrise_client::game::titles::Game<'_>::draw_title" = "sunrise_client_gameplay::game::interface::titles::ClientGame<'_>::draw_title"
+"sunrise_client::game::world_session::Game<'_>::finish_perf" = "sunrise_client_gameplay::game::world::world_session::ClientGame<'_>::finish_perf"
+"sunrise_client_input::input::modify_input" = "sunrise_game_data::move_input::modify_input"
+"sunrise_client_lib::clock::FixedStep::advance" = "sunrise_sim::clock::FixedStep::advance"
+"sunrise_client_lib::first_person::HandSway::rotation" = "sunrise_client::first_person::HandSway::rotation"
+"sunrise_client_lib::item_activation::ItemActivation::tick" = "sunrise_client::item_activation::ItemActivation::tick"
+"sunrise_client_lib::item_activation::animation_pose" = "sunrise_client::item_activation::animation_pose"
+"sunrise_client_lib::net::receive_brand" = "sunrise_client::net::receive_brand"
+"sunrise_client_lib::player_sync::PositionSender::update" = "sunrise_client::player_sync::PositionSender::update"
+"sunrise_client_render::chat::Chat::add" = "sunrise_client_render::chat::Chat::add"
+"sunrise_client_render::fog::fog_type" = "sunrise_client_render::fog::fog_type"
+"sunrise_client_render::font::Font::take_patches" = "sunrise_client_render::font::Font::take_patches"
+"sunrise_client_render::menu_blur::MenuBlur::apply" = "sunrise_client_render::menu_blur::MenuBlur::apply"
+"sunrise_client_render::particles::ParticleEngine::add_with" = "sunrise_client_render::particles::ParticleEngine::add_with"
+"sunrise_client_render::screen_effects::ScreenEffects::build" = "sunrise_client_render::screen_effects::ScreenEffects::build"
+"sunrise_client_render::sprites::Sprites::finish" = "sunrise_client_render::sprites::Sprites::finish"
+"sunrise_client_render::ui::menu_background" = "sunrise_client_render::ui::menu_background"

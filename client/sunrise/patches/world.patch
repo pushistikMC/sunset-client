@@ -1,0 +1,352 @@
+--- a/src/game/baritone.rs
++++ b/src/game/baritone.rs
+@@ -12,7 +12,7 @@
+
+ pub(super) fn defaults() -> Module {
+     Module::new(NAME, Category::World, "Built-in Baritone navigation, building, farming and mining. Start with #help or .b help.")
+-        .pick("Source", &["Visible ores", "Ore Sim"]).text("Ores", "diamond")
++        .text("Ores", "diamond")
+         .num("Min Y", -64.0, -4096.0, 4095.0, 1.0).num("Max Y", 319.0, -4096.0, 4095.0, 1.0)
+         .num("Radius", 128.0, 8.0, 256.0, 1.0).num("Max targets", 64.0, 1.0, 4096.0, 1.0)
+         .bool("Allow break", true).bool("Allow place", false).bool("Sprint", true)
+@@ -123,7 +123,7 @@
+ pub(super) fn stop(game: &mut Game<'_>, reason: StopReason) {
+     if !game.sunset_window() { return; }
+     if let Some(full) = api::baritone_service().and_then(|s| s.full) { (full.stop)(game); }
+-    let world = (reason == StopReason::SourceChanged).then(|| super::sunset_seedcracker::world_id(game));
++    let world = (reason == StopReason::SourceChanged).then(|| super::sunset_ore_sim::world_id(game));
+     let (lease, stale_world) = state(|c| {
+         c.generation = c.generation.wrapping_add(1).max(1);
+         let stale = world.is_some_and(|world| c.job.as_ref().is_some_and(|j| j.world != world || j.dimension != game.dim.id()));
+@@ -173,7 +173,7 @@
+         else if game.screen == Screen::Dead || game.player.as_ref().is_some_and(|p| p.health.health() <= 0.0) { Some(StopReason::Death) }
+         else if game.spectator() || game.riding.is_some() || game.player.as_ref().is_some_and(|p| p.flying || p.fall_flying) { Some(StopReason::Conflict) }
+         else if game.dim.id() != dim { Some(StopReason::Dimension) }
+-        else if super::sunset_seedcracker::world_id(game) != world { Some(StopReason::SourceChanged) }
++        else if super::sunset_ore_sim::world_id(game) != world { Some(StopReason::SourceChanged) }
+         else if module.as_ref().is_none_or(|m| !m.on) { Some(StopReason::Disabled) }
+         else if changed { Some(StopReason::SourceChanged) }
+         else if !available { Some(StopReason::EngineError) }
+@@ -185,7 +185,7 @@
+         else {
+             let held = super::sunset::native_held_input(game);
+             (owner::MOVE_KEYS.iter().any(|k| held.0.contains(k)) || !held.1.is_empty() || actions::slot_changed(game)
+-                || (game.yaw, game.pitch) != view || game.selected != selected || !game.hotbar_presses.entries().is_empty())
++                || (game.yaw, game.pitch) != view || game.selected != selected || game.hotbar_presses.iter().any(|q| q.count() > 0))
+                 .then_some(StopReason::InputOverride)
+         };
+     if let Some(reason) = reason { stop(game, reason); }
+@@ -242,7 +242,6 @@
+     owner::can_acquire(game)?;
+     let module = mods.iter().find(|m| m.name == NAME).cloned().ok_or("Baritone settings are missing.")?;
+     let command = match command {
+-        Command::Mine if module.p("Source") == "Ore Sim" => Command::Predicted(None),
+         Command::Mine => Command::Visible(module.t("Ores").to_owned()),
+         command => command,
+     };
+@@ -266,10 +265,7 @@
+             }
+             (Source::Visible(blocks), 0x03ff)
+         }
+-        Command::Predicted(override_kinds) => {
+-            if !super::sunset::with(|s| s.is_on("Ore Sim")) { return Err("Turn Ore Sim on first. Baritone does not change its seed or database settings.".into()); }
+-            (Source::Predicted, targets::parse_kinds(override_kinds.as_deref().unwrap_or(module.t("Ores")))?)
+-        }
++        Command::Predicted(_) => return Err("Ore Sim requires the Horizon world generation hook.".into()),
+         _ => return Err("No Baritone job was specified.".into()),
+     };
+     let query = if matches!(source, Source::Goto(_)) {
+@@ -283,7 +279,7 @@
+     // Finish a number-key selection issued before this valid start, before the first tool observation.
+     // Subsequent queued selections are manual overrides and cancel in maintain().
+     game.select_queued_hotbar();
+-    let world = super::sunset_seedcracker::world_id(game);
++    let world = super::sunset_ore_sim::world_id(game);
+     stop(game, StopReason::User);
+     let lease = owner::acquire(game, owner::Owner::Baritone)?;
+     let generation = state(|c| { c.generation = c.generation.wrapping_add(1).max(1); c.generation });
+@@ -578,7 +574,7 @@
+             if let Some(text) = api::baritone_service().and_then(|s| s.full).and_then(|f| (f.status)()) { return Ok(text); }
+             Ok(status())
+         }
+-        Command::Help => Ok(".b / .baritone status | goto <x> <y> <z> | mine [block[,block...]] | mine oresim [ore[,ore...]] | stop | off | targets [1..64] | help. Bare mine uses the Source/Ores settings. The complete original runtime is available through #help, including build, farm, follow, explore, elytra, selections, waypoints and settings; its other commands also accept .b. Ore Sim must already be on. Source notices and engine replacement: docs/baritone.md.".into()),
++        Command::Help => Ok(".b / .baritone status | goto <x> <y> <z> | mine [block[,block...]] | stop | off | targets [1..64] | help. Bare mine uses the Ores setting. The complete original runtime is available through #help, including build, farm, follow, explore, elytra, selections, waypoints and settings; its other commands also accept .b. Source notices and engine replacement: docs/baritone.md.".into()),
+         Command::Stop => { stop(game, StopReason::User); Ok("Baritone stopped; controls released.".into()) }
+         Command::Off => {
+             stop(game, StopReason::Disabled);
+--- a/src/game/baritone_draw.rs
++++ b/src/game/baritone_draw.rs
+@@ -12,7 +12,7 @@
+     if !game.sunset_window() || !game.native_playing() || game.ui.hide_gui || gui_open() || game.player.is_none() { return; }
+     let Some(snapshot) = super::sunset_baritone::draw_snapshot() else { return };
+     let dimension = game.dim.id();
+-    if snapshot.job == 0 || snapshot.world != super::sunset_seedcracker::world_id(game) || snapshot.dimension != dimension { return; }
++    if snapshot.job == 0 || snapshot.world != super::sunset_ore_sim::world_id(game) || snapshot.dimension != dimension { return; }
+     let look = Look::of(module);
+     let width = line_width * bounded(module.n("Line width"), 0.5, 4.0, 1.0) as f32;
+     let mut left = bounded(module.n("Render cap"), 0.0, 2048.0, 256.0) as usize;
+--- a/src/game/command_complete.rs
++++ b/src/game/command_complete.rs
+@@ -155,10 +155,9 @@
+     Command { name: "mine", aliases: &[], usage: "<block> [count]|stop", about: "walk to the nearest uncovered blocks of a kind and break them", args: mine },
+     Command { name: "excavate", aliases: &[], usage: "<x1> <y1> <z1> <x2> <y2> <z2>|stop", about: "dig out every block in a box, from the top down", args: excavate },
+     Command { name: "highway", aliases: &[], usage: "<width> [height] [length] [rails] [nofloor]|stop", about: "dig a straight tunnel the way you face and floor it", args: highway },
+-    Command { name: "baritone", aliases: &["b"], usage: "status|goto|mine|stop|off|targets|help", about: "Full Baritone and bounded visible/Ore Sim mining", args: baritone },
++    Command { name: "baritone", aliases: &["b"], usage: "status|goto|mine|stop|off|targets|help", about: "Baritone and visible-block mining", args: baritone },
+     Command { name: "vclip", aliases: &[], usage: "<blocks>", about: "move up or down", args: blocks },
+     Command { name: "hclip", aliases: &[], usage: "<blocks>", about: "move forward", args: blocks },
+-    Command { name: "seed", aliases: &[], usage: "[status|auto|clear|restart|<seed>]", about: "Ore Sim's seed, automatic discovery and progress", args: seed },
+     Command { name: "scan", aliases: &[], usage: "[plugins|details|channels|commands|status|run] [page]", about: "show what Server Scan found", args: scan },
+     Command { name: "relog", aliases: &[], usage: "[delay seconds]", about: "leave and rejoin this multiplayer server once", args: relog },
+     Command { name: "debug", aliases: &[], usage: "[chat lines]", about: "copy a debug report to the clipboard and its Save folder", args: debug },
+@@ -634,7 +633,7 @@
+     const SUBS: &[(&str, &str)] = &[
+         ("status", "what Baritone is doing"),
+         ("goto", "walk to a block"),
+-        ("mine", "mine blocks you can see, or Ore Sim's ores"),
++        ("mine", "mine blocks you can see"),
+         ("stop", "stop and let go of the controls"),
+         ("off", "turn Baritone off"),
+         ("targets", "the mining targets it knows"),
+@@ -645,12 +644,7 @@
+     };
+     match (sub.to_ascii_lowercase().as_str(), rest) {
+         ("goto", coords) => coordinate_step(src, coords),
+-        ("mine", []) => Step::Free {
+-            list: words(&[("oresim", "the ores Ore Sim predicts")]),
+-            usage: "[block[,block...]] | oresim [ore[,ore...]]".into(),
+-            back: 0,
+-        },
+-        ("mine", [w]) if w.eq_ignore_ascii_case("oresim") => free("[ore[,ore...]]"),
++        ("mine", []) => free("[block[,block...]]"),
+         ("targets", []) => free("[1..64]"),
+         ("status" | "stop" | "off" | "help" | "mine" | "targets", _) => Step::Done,
+         (other, _) => Step::Bad(format!("Baritone: no command {other}")),
+@@ -662,23 +656,6 @@
+         [] => free("<blocks>"),
+         [b] if b.parse::<f64>().is_err() => Step::Bad(format!("{b} is not a number of blocks")),
+         _ => Step::Done,
+-    }
+-}
+-
+-fn seed(_: &dyn Source, before: &[&str], _: &str) -> Step {
+-    if !before.is_empty() {
+-        // A seed's text may have spaces.
+-        return Step::Free { list: Vec::new(), usage: "<seed>".into(), back: before.len() };
+-    }
+-    Step::Free {
+-        list: words(&[
+-            ("status", "the seed and the search's progress"),
+-            ("auto", "find the seed by itself"),
+-            ("clear", "forget the seed"),
+-            ("restart", "search again"),
+-        ]),
+-        usage: "[status|auto|clear|restart|<seed>]".into(),
+-        back: 0,
+     }
+ }
+
+--- a/src/game/baritone_remote.rs
++++ b/src/game/baritone_remote.rs
+@@ -75,7 +75,7 @@
+         if !self.world.loaded(pos[0], pos[2]) { return None; }
+         let effective = self.world.block(pos[0], pos[1], pos[2]).0;
+         let predicted = self.remote.as_ref().and_then(|r| r.predictions.get(&pos))
+-            .map(|p| (p.sequence, p.state as u32));
++            .map(|p| (p.sequence, p.state.0 as u32));
+         Some((effective, predicted))
+     }
+ }
+--- a/src/game/extras.rs
++++ b/src/game/extras.rs
+@@ -127,7 +127,7 @@
+     if fill(|f| f.next.is_some_and(|due| now < due) || (f.last == Some(slot) && roll < 0.8)) {
+         return;
+     }
+-    game.tweak_click(slot, 0, Input::QuickMove);
++    click(game, slot, 0, Input::QuickMove);
+     let cps = (m.n("Fill CPS") - 1.0 + roll * 2.0).clamp(1.0, 20.0);
+     fill(|f| {
+         f.last = Some(slot);
+@@ -203,9 +203,10 @@
+     let views: Vec<Option<ItemStack>> = slots.iter().map(|&s| game.slot_view(s)).collect();
+     let totals = |item: &str| views.iter().flatten().filter(|s| &*s.item == item).map(|s| s.count as usize).sum::<usize>();
+     let registry = &game.res.items().registry_order;
++    let order = game.stock_sort_order();
+     let rank = |s: &ItemStack| -> sunrise_client::inv_sort::Rank {
+         let name = s.custom_name().unwrap_or_else(|| game.pack.names.display_item(&s.item));
+-        let creative = game.creative_screen.order_of(s).unwrap_or(LAST);
++        let creative = sunrise_client::creative::Creative::order_of(&order, s).unwrap_or(LAST);
+         if alt {
+             (registry.iter().position(|r| *r == s.item).unwrap_or(LAST), name)
+         } else if ctrl {
+@@ -298,6 +299,16 @@
+         now
+     });
+     for (slot, quick) in now {
+-        game.tweak_click(slot, 0, if quick { Input::QuickMove } else { Input::Pickup });
+-    }
+-}
++        click(game, slot, 0, if quick { Input::QuickMove } else { Input::Pickup });
++    }
++}
++
++fn click(game: &mut Game<'_>, slot: usize, button: i32, input: Input) {
++    if game.remote.is_some() {
++        game.remote_menu_ops(&[(Some(slot), button, input)]);
++    } else if game.click_open_inventory(Some(slot), button, input)
++        && let Some(container) = game.container
++    {
++        game.container_changed(container);
++    }
++}
+--- a/src/game/player.rs
++++ b/src/game/player.rs
+@@ -1414,15 +1414,15 @@
+         block: info.as_ref().and_then(|i| i.block).is_some_and(|b| game.res.facts().get(b).full_collision),
+         food: info.as_ref().and_then(|i| i.food).map_or(0.0, |(nutrition, saturation)| nutrition as f32 + saturation),
+         max_stack: info.as_ref().map_or(64, |i| i.max_stack),
+-        meta: component_fingerprint(stack),
++        meta: component_fingerprint(stack, game.res.items()),
+     }
+ }
+
+ // Network Wire bookkeeping includes the original stack count; bundle selection is runtime-only. Neither belongs
+ // in component equality. Use Horizon's saved component representation, with canonical compound ordering.
+-fn component_fingerprint(stack: &sunrise_client::items::ItemStack) -> u64 {
++fn component_fingerprint(stack: &sunrise_client::items::ItemStack, items: &sunrise_client::items::Items) -> u64 {
+     use std::hash::{Hash, Hasher};
+-    sunrise_client::item_data::encode_components(stack).map_or(0, |tag| {
++    sunrise_client::item_data::encode_components(stack, items).map_or(0, |tag| {
+         let mut h = std::collections::hash_map::DefaultHasher::new();
+         sunrise_client::item_data::canon_tag(&tag).hash(&mut h);
+         h.finish() | 1
+@@ -1437,6 +1437,7 @@
+
+     #[test]
+     fn network_bookkeeping_does_not_split_compatible_stacks() {
++        let items = sunrise_client::items::Items::default();
+         let mut a = ItemStack::new("minecraft:stone", 10);
+         let original_a = a.clone();
+         a.data_mut().wire = Wire::new(original_a, Arc::from([1u8]));
+@@ -1444,12 +1445,12 @@
+         let original_b = b.clone();
+         b.data_mut().wire = Wire::new(original_b, Arc::from([2u8]));
+         assert!(a.same_item_same_components(&b));
+-        assert_eq!(component_fingerprint(&a), component_fingerprint(&b));
++        assert_eq!(component_fingerprint(&a, &items), component_fingerprint(&b, &items));
+         b.enchant("minecraft:sharpness", 2);
+-        assert_ne!(component_fingerprint(&a), component_fingerprint(&b));
+-        let before = component_fingerprint(&b);
++        assert_ne!(component_fingerprint(&a, &items), component_fingerprint(&b, &items));
++        let before = component_fingerprint(&b, &items);
+         b.enchant("minecraft:sharpness", 3);
+-        assert_ne!(before, component_fingerprint(&b), "changes inside existing extra data invalidate plans too");
++        assert_ne!(before, component_fingerprint(&b, &items), "changes inside existing extra data invalidate plans too");
+     }
+ }
+
+@@ -1675,7 +1676,7 @@
+         match stack {
+             Some(s) => {
+                 (&*s.item, s.count, s.damage).hash(&mut h);
+-                component_fingerprint(s).hash(&mut h);
++                component_fingerprint(s, game.res.items()).hash(&mut h);
+             }
+             None => 0u8.hash(&mut h),
+         }
+--- a/src/game/aura_base.rs
++++ b/src/game/aura_base.rs
+@@ -22,7 +22,8 @@
+         return false;
+     };
+     game.remote_can_place(&Hit { pos: click.clicked, face: click.normal, point: click.point, inside: false }, &stack).is_some_and(
+-        |(pos, changes)| {
++        |place| {
++            let (pos, changes) = (place.pos, place.changes);
+             [pos.x, pos.y, pos.z] == desired
+                 && changes.iter().any(|(p, id)| {
+                     [p.x, p.y, p.z] == desired && &*game.res.facts().get(*id).name == "minecraft:obsidian"
+--- a/src/game/combat_macros.rs
++++ b/src/game/combat_macros.rs
+@@ -632,7 +632,7 @@
+         }
+     }
+     // Native dragon helper already accepts the caller's actual reach.
+-    let dragon = game.remote_dragon_part_hit(eye, dir, entities).map(|(_, distance, _)| distance);
++    let dragon = game.remote_dragon_part_hit_with_pick(eye, dir, entities, &mut crate::game::pick_accumulator::PickAccumulator::new(entities)).map(|(_, distance, _)| distance);
+     drop(offer);
+     if let Some(distance) = dragon {
+         if distance.is_finite()
+--- a/src/game/explosive_damage.rs
++++ b/src/game/explosive_damage.rs
+@@ -427,7 +427,7 @@
+         Some(tag) => tags.get(tag).is_some_and(|set| set.contains(damage_type)),
+         None => spec == damage_type,
+     };
+-    if component.bypassed_by.as_deref().is_some_and(|specs| specs.iter().any(|s| matches(s))) {
++    if component.bypassed_by.as_deref().is_some_and(matches) {
+         return Some(0.0);
+     }
+     let mob = game.mobs.iter().find(|m| m.id == target.id)?;
+--- a/src/game/remote_seq.rs
++++ b/src/game/remote_seq.rs
+@@ -46,7 +46,7 @@
+ // click with it before pressing.
+ pub(crate) fn places_into(game: &mut Game<'_>, hit: &crate::game::Hit, slot: usize) -> Option<[i32; 3]> {
+     let stack = game.stack_in(slot)?.clone();
+-    game.remote_can_place(hit, &stack).map(|(pos, _)| [pos.x, pos.y, pos.z])
++    game.remote_can_place(hit, &stack).map(|place| [place.pos.x, place.pos.y, place.pos.z])
+ }
+
+ // Telly clicks immediately before the movement pass. The native use owns sequencing, inventory consumption,
+@@ -148,49 +148,6 @@
+     })
+ }
+
+-// Streamer Mode: one entry of the server's player list, or a player in the world (entity) with no entry.
+-pub(crate) struct RosterEntry {
+-    pub uuid: u128,
+-    pub name: String,
+-    // The tab list's display name as plain text, when it has one (a nickname may be in it).
+-    pub display: Option<String>,
+-    // Shown on the tab list (a player-list entry the server lists).
+-    pub listed: bool,
+-    // Yours (your profile's entry).
+-    pub own: bool,
+-}
+-
+-// Streamer Mode: your profile name and the player list's entries, then the players in the world that have no entry.
+-pub(crate) fn roster(game: &Game<'_>) -> (Option<String>, Vec<RosterEntry>) {
+-    let Some(r) = game.remote.as_ref() else {
+-        return (None, Vec::new());
+-    };
+-    let mut out: Vec<RosterEntry> = r.tab_players.values().map(|t| RosterEntry {
+-        uuid: t.uuid,
+-        name: t.name.clone(),
+-        display: t.display_name.as_ref().map(sunrise_client::scoreboard::comp_text).map(|text| text.plain()),
+-        listed: r.listed.contains(&t.uuid),
+-        own: t.uuid == r.profile,
+-    }).collect();
+-    for (id, name) in &r.level_player_names {
+-        let uuid = r.level_players.get(id).copied().unwrap_or(0);
+-        if uuid != 0 && r.tab_players.contains_key(&uuid) {
+-            continue;
+-        }
+-        out.push(RosterEntry { uuid, name: name.clone(), display: None, listed: false, own: uuid != 0 && uuid == r.profile });
+-    }
+-    (Some(r.profile_name.clone()), out)
+-}
+-
+-// Streamer Mode: what changes when a player joins, leaves or appears in the world (cheap enough for every frame).
+-pub(crate) fn players_changed_key(game: &Game<'_>) -> u128 {
+-    game.remote.as_ref().map_or(0, |r| {
+-        let listed = r.tab_players.keys().fold(0u128, |a, k| a ^ k.rotate_left(17));
+-        let level = r.level_player_names.keys().fold(0u128, |a, &k| a.wrapping_add(k as u128 * 0x9e37_79b9));
+-        listed ^ level ^ ((r.tab_players.len() as u128) << 96) ^ ((r.level_player_names.len() as u128) << 64)
+-    })
+-}
+-
+ // @@sunset-meshcache
+ // These fields belong to game::remote, so access stays in that module.
+ type MeshLease = std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<sunrise_protocol::connection::Counters>>>>;

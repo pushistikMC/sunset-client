@@ -1,0 +1,13 @@
+dist/
+# Local third-party research archives and extracted source trees.
+/docs/sourcecodes/
+__pycache__/
+*.py[cod]
+
+# Wrangler local state (presence-backend)
+.wrangler/
+node_modules/
+target/
+
+# The Horizon SDK the launcher unpacks next to the .hmod crate.
+client/sunset/.horizon/

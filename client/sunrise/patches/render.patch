@@ -1,0 +1,250 @@
+--- a/src/game/atmosphere_renderer.rs
++++ b/src/game/atmosphere_renderer.rs
+@@ -5,8 +5,8 @@
+ use std::time::{Duration, Instant};
+
+ use ::sunset_core::atmosphere::{Config, snapshot};
+-use sunrise_client::gfx::wgsl_prefix::{HDR_LIGHT, TERRAIN, section};
+-use sunrise_client::gfx::{Frame, Renderer};
++use sunrise_client::gfx::wgsl_prefix::{TERRAIN, section};
++use sunrise_client::gfx::Renderer;
+
+ const DEBOUNCE: Duration = Duration::from_millis(250);
+ const ENTRY: &str = "
+@@ -56,12 +56,11 @@
+ }
+
+ fn shader(device: &wgpu::Device) -> Option<wgpu::ShaderModule> {
+-    // HDR_LIGHT first: the terrain sections below use its overrides (HDR_WRITE_LIGHT) and functions.
++    // Use the game sky helpers up to the output stage. Sunset supplies its own fragment entry.
+     let text = [
+-        HDR_LIGHT,
+         section(TERRAIN, "struct Globals {", "@group(0) @binding(1)"),
+         section(TERRAIN, "fn linear_fog(", "fn apply_fog("),
+-        section(TERRAIN, "struct SkyOut {", "// rendertype_lines"),
++        section(TERRAIN, "struct SkyOut {", "fn sky_finished("),
+         crate::game::sunset_atmosphere_shader::ATMOSPHERE_WGSL,
+         ENTRY,
+     ]
+@@ -156,39 +155,15 @@
+     Some(pipeline)
+ }
+
+-fn supported(renderer: &Renderer, frame: &Frame<'_>, config: Config) -> bool {
+-    config.enabled
++pub(super) fn prepare(renderer: &mut Renderer, visible: bool) {
++    let config = snapshot();
++    let enabled = ::sunset_core::lifecycle::RUNTIME.running()
++        && config.enabled
+         && config.world_supported
++        && visible
+         && !renderer.suspended
+-        && !frame.title
+-        && frame.skybox
+-        && !frame.end_sky
+-        && !frame.nether_lighting
+-        && !frame.sky_blocked
+-        && !frame.underwater
+-        && frame.pack.eye_in == 0
+-        && frame.environment_fog.is_none()
+-        && renderer.native_pack_name().is_none()
+-        && renderer.pack_post.is_none()
+-}
+-
+-// The fork's before_render runs prepare at the start of each frame (once installed; called every frame).
+-pub fn register() {
+-    static ONCE: std::sync::Once = std::sync::Once::new();
+-    ONCE.call_once(|| {
+-        sunrise_client::gfx::before_render(before_render);
+-    });
+-}
+-
+-fn before_render(renderer: &mut Renderer, frame: &Frame<'_>) {
+-    if ::sunset_core::lifecycle::RUNTIME.running() {
+-        prepare(renderer, frame);
+-    }
+-}
+-
+-pub(super) fn prepare(renderer: &mut Renderer, frame: &Frame<'_>) {
+-    let config = snapshot();
+-    let enabled = supported(renderer, frame, config);
++        && renderer.native.is_none()
++        && renderer.pack_post.is_none();
+     STATE.with(|cell| {
+         let mut slot = cell.borrow_mut();
+         if let Some(state) = slot.as_mut() {
+--- a/src/game/render.rs
++++ b/src/game/render.rs
+@@ -38,9 +38,7 @@
+             .pick("List", &["Simple", "Advanced"])
+             .text("Blocks", ORES)
+             .bool("Show water", false)
+-            .bool("Show lava", false)
+-            .bool("Show placed blocks", false)
+-            .num("Placed blocks kept", 2000.0, 100.0, 10000.0, 100.0),
++            .bool("Show lava", false),
+         Module::new("Clear Water", Render, "See-through water.")
+             .num("Opacity", 30.0, 0.0, 100.0, 5.0)
+             .num("Lighter tint", 50.0, 0.0, 100.0, 5.0)
+@@ -673,11 +671,11 @@
+     // clear it with the option off).
+     if flag("Hide fog") || super::sunset_atmosphere::custom_fog() {
+         if rs(|r| r.fog_before.is_none()) {
+-            rs(|r| r.fog_before = Some(game.settings.horizon.fog));
+-        }
+-        game.settings.horizon.fog = false;
++            rs(|r| r.fog_before = Some(game.settings.sunrise.fog));
++        }
++        game.settings.sunrise.fog = false;
+     } else if let Some(before) = rs(|r| r.fog_before.take()) {
+-        game.settings.horizon.fog = before;
++        game.settings.sunrise.fog = before;
+     }
+     // Particles: all of them, or the listed types, never made.
+     let listed = m.as_ref().map_or("", |m| m.t("Particles"));
+@@ -850,7 +848,7 @@
+     if changed || ((key.1 > 0 || after_reload) && game.ticks % 20 == 0) {
+         game.refresh_biome_colors();
+     }
+-    // The opacity is in the sprites' pixels (the fork's filter_sprites, sunset_core::water::fade_sprite), so a change
++    // The opacity is in the sprites' pixels (the sprite layout hook), so a change
+     // reloads the resources: at once when the water is whole again, a second after the slider last moved otherwise.
+     if level_was != key.0 {
+         let wait = if key.0 as usize >= w::STEPS { 0 } else { 20 };
+@@ -865,15 +863,6 @@
+
+ static WATER_RELOAD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ static WATER_RELOAD_DUE: AtomicBool = AtomicBool::new(false);
+-
+-// The fork's hooks this module answers, installed once (called every frame).
+-pub fn register() {
+-    static ONCE: std::sync::Once = std::sync::Once::new();
+-    ONCE.call_once(|| {
+-        sunrise_client::sprites::filter_sprites(::sunset_core::water::fade_sprite);
+-        sunrise_client::mesher::show_hidden_at(::sunset_core::xray::placed_in);
+-    });
+-}
+
+ // Show placed blocks: where your own placing put a block, oldest first, for the world or server they are in (kept
+ // in the mod's data folder), and the places a block was just placed on, with what was there and until which tick
+--- a/src/game/hand_view.rs
++++ b/src/game/hand_view.rs
+@@ -518,3 +518,7 @@
+         assert_eq!(index_of(SWINGS, "nonsense"), 0);
+     }
+ }
++
++thread_local! {
++    pub static EQUIP_TICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
+--- a/src/game/crosshair_flags.rs
++++ b/src/game/crosshair_flags.rs
+@@ -90,3 +90,15 @@
+         *first = GuiDraw::Fill { x0: 0, y0: 0, x1: 0, y1: 0, color: 0 };
+     }
+ }
++
++// Sunrise lets us take over just the crosshair sprite. Consume the frame
++// once in Sunset's HUD pass and leave the attack indicator to the game.
++pub fn active() -> bool {
++    ACTIVE.get()
++}
++
++pub fn queue() -> bool {
++    let enabled = active();
++    PENDING.set(enabled);
++    enabled
++}
+--- a/src/game/runtime_overlays.rs
++++ b/src/game/runtime_overlays.rs
+@@ -19,7 +19,6 @@
+     super::sunset_render::overlay(game, cam, mods, out, lw);
+     super::sunset_meshcache_warm::draw(game, cam, mods, lw, out);
+     super::sunset_new_chunks::draw(cam, mods, out);
+-    super::sunset_ore_sim::draw(game, cam, mods, out, lw);
+     super::sunset_baritone_draw::draw(game, cam, mods, out, lw);
+     super::sunset_hunting::draw(cam, mods, out, lw);
+     super::sunset_light_scan::draw(cam, mods, out, lw);
+--- a/src/game/sidebar.rs
++++ b/src/game/sidebar.rs
+@@ -927,7 +927,7 @@
+         "Server",
+         "server",
+         &[
+-            ("Intel", &["Server Scan", "Staff List", "Anti Vanish", "Notifier", "Base Guard", "Sound Detector", "Client Spoofer"]),
++            ("Intel", &["Server Scan", "Staff List", "Anti Vanish", "Notifier", "Base Guard", "Sound Detector"]),
+             (
+                 "Hunting",
+                 &[
+@@ -946,7 +946,7 @@
+             (
+                 "Client",
+                 &[
+-                    "Profiles", "ClickGUI", "Modules", "Notifications", "Streamer Mode", "Sunset Presence", "Debug Report", "Panic",
++                    "Profiles", "ClickGUI", "Modules", "Notifications", "Sunset Presence", "Debug Report", "Panic",
+                     "Gooning",
+                 ],
+             ),
+--- a/src/game/tab_marks.rs
++++ b/src/game/tab_marks.rs
+@@ -1,4 +1,4 @@
+-// HUD's Tab game modes (and Sunset Presence's sun) and Streamer Mode's names on a server: the marks go into the listed players' tab-list names,
++// HUD's Tab game modes (and Sunset Presence's sun) on a server: the marks go into the listed players' tab-list names,
+ // each tick, over the names the server gave (kept here, so a mark taken away or a new name from the server shows as
+ // it is). The tab list's own drawing can't be changed on this build.
+ use std::collections::HashMap;
+@@ -34,14 +34,7 @@
+         let mut one = [p.clone()];
+         one[0].display_name = server.clone();
+         crate::game::sunset_tab_modes::mark_players(&mut one, board, running);
+-        let [mut shown] = one;
+-        // Streamer Mode: the names it hides, in the tab-list name too.
+-        if running {
+-            let mut name = shown.display_name.clone().unwrap_or_else(|| crate::game::sunset_tab_modes::base_comp(&shown, board));
+-            if crate::game::sunset_streamer::protect_json(&mut name) {
+-                shown.display_name = Some(name);
+-            }
+-        }
++        let [shown] = one;
+         match shown.display_name {
+             Some(ours) if Some(&ours) != server.as_ref() => {
+                 p.display_name = Some(ours.clone());
+@@ -56,18 +49,12 @@
+     marked.retain(|uuid, _| r.tab_players.contains_key(uuid));
+ }
+
+-// Single player's tab list: the integrated server's players with the same marks and Streamer Mode names a server's get.
++// Single player's tab list: the integrated server's players with the same marks a server's get.
+ pub fn local(mut players: Vec<sunrise_client::tab_list::TabPlayer>) -> Vec<sunrise_client::tab_list::TabPlayer> {
+     let local = LOCAL_BOARD.lock().unwrap_or_else(|e| e.into_inner());
+     let Some(board) = local.as_ref() else {
+         return players;
+     };
+     crate::game::sunset_tab_modes::mark_players(&mut players, board, true);
+-    for p in players.iter_mut() {
+-        let mut name = p.display_name.clone().unwrap_or_else(|| crate::game::sunset_tab_modes::base_comp(p, board));
+-        if crate::game::sunset_streamer::protect_json(&mut name) {
+-            p.display_name = Some(name);
+-        }
+-    }
+     players
+ }
+--- a/src/mixins/scoreboard_offset_hook.rs
++++ b/src/mixins/scoreboard_offset_hook.rs
+@@ -12,8 +12,6 @@
+ ) -> Vec<sunrise_client::hud_layout::GuiDraw> {
+     let mut draws = operation(w, h, board, objective, font, background, header);
+     if ::sunset_core::lifecycle::RUNTIME.running() {
+-        // Streamer Mode: the names it hides, replaced.
+-        draws = crate::game::sunset_streamer::protect_draws(draws, font, false);
+         crate::game::sunset_scoreboard_pos::apply(&mut draws);
+     }
+     draws
+--- a/src/mixins/tab_marks_local.rs
++++ b/src/mixins/tab_marks_local.rs
+@@ -1,4 +1,4 @@
+-// HUD's Tab game modes and Streamer Mode in single player: the integrated server's players as the tab list gets them.
++// HUD's Tab game modes in single player: the integrated server's players as the tab list gets them.
+ fn sunset_tab_marks_local(value: Vec<TabPlayer>) -> Vec<TabPlayer> {
+     if !::sunset_core::lifecycle::RUNTIME.running() {
+         return value;
