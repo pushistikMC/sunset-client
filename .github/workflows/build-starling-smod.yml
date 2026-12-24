@@ -130,15 +130,32 @@ jobs:
 
       - name: Prepare Starling native SDK and build arm64-v8a mod
         env:
-          RUSTFLAGS: "-C prefer-dynamic"
           SUNRISE_GAME_BUILD_ID: ${{ env.STARLING_COMMIT }}
         run: |
           export PATH="${HOME}/.cargo/bin:${PATH}"
           cd starling
+          # Stage the game the same way starling-mod-builds/scripts/store_base.sh does,
+          # so functions.json and .unstaged exist for mixin mods.
+          if python3 tools/prebuilt_game.py --help 2>/dev/null | grep -q "stage"; then
+            widen=$(python3 tools/prebuilt_game.py stage --help 2>/dev/null | grep -q -- --widen && echo --widen || true)
+            staged=$(python3 tools/prebuilt_game.py stage ../staging $widen | tail -1)
+            rsync -a --delete --exclude .git --exclude target "${staged}/" ./
+            [ -f tools/android_widen.py ] && python3 tools/android_widen.py .
+            mv ../staging/stage-in .unstaged
+            rm -rf ../staging
+          fi
+          # Build host tool WITHOUT -C prefer-dynamic (LTO forbids prefer-dynamic).
+          CARGO_TARGET_DIR="${PWD}/target/host-tools" \
+            cargo build --release -p sunrise-native-build --bin sunrise-android-patch
+          export SUNRISE_ANDROID_PATCH="${PWD}/target/host-tools/release/sunrise-android-patch"
+          export SUNRISE_ANDROID_PATCH_HOME="${PWD}/.android-patch-home"
+          "${SUNRISE_ANDROID_PATCH}" --tool
           python3 tools/android_native_sdk.py prepare
-          python3 packaging/android/build_apk.py --abi "${STARLING_ABI}" --library-only --profile fast
+          RUSTFLAGS="-C prefer-dynamic" \
+            python3 packaging/android/build_apk.py --abi "${STARLING_ABI}" --library-only --profile fast
           mkdir -p "${GITHUB_WORKSPACE}/out"
-          SUNRISE_UNSTAGED_SOURCE="$(pwd)" \
+          RUSTFLAGS="-C prefer-dynamic" \
+            SUNRISE_UNSTAGED_SOURCE="${PWD}/.unstaged" \
             python3 tools/android_native_sdk.py mods "${GITHUB_WORKSPACE}/out" \
             "${GITHUB_WORKSPACE}/dist/${SMOD_NAME}" --profile fast --abi "${STARLING_ABI}"
 
