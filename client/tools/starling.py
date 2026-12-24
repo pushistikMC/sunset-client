@@ -179,29 +179,47 @@ def check_starling_checkout(tree: Path, pin: dict, native: dict) -> None:
         return mod_to_files
 
     rep_re = re.compile(r'#\[(?:sunrise_mod_api_macros::)?replaceable(?:\([^)]*\))?\]')
+    impl_re = re.compile(r"^\s*impl(?:<[^>]*>)?\s+(?:[A-Za-z0-9_:'\s<>]+?\s+for\s+)?([A-Za-z0-9_:<>'_ ]+?)\s*\{")
     missing_targets = []
     for row in native["mixin"]:
-        tgt = re.sub(r"<[^>]+>", "", row["target"])
-        parts = tgt.split("::")
-        crate_key = parts[0]
-        fn_name = parts[-1]
-        if len(parts) >= 3 and parts[-2] and parts[-2][0].isupper():
-            mod_path = "::".join(parts[:-2])
+        raw_tgt = row["target"]
+        tgt = re.sub(r"<[^>]+>", "", raw_tgt)
+        # Split module path vs literal impl self_ty (which may be qualified, e.g. crate::game::ClientGame<'_>).
+        m_qual = re.match(r"^(.*?)::((?:crate::game::)?[A-Z][A-Za-z0-9_]*(?:<[^>]*>)?)::([a-zA-Z0-9_]+)$", raw_tgt)
+        if m_qual:
+            mod_path, expected_owner, fn_name = m_qual.group(1), m_qual.group(2), m_qual.group(3)
         else:
-            mod_path = "::".join(parts[:-1])
+            parts = tgt.split("::")
+            mod_path, expected_owner, fn_name = "::".join(parts[:-1]), None, parts[-1]
+        crate_key = mod_path.split("::")[0]
         candidates = crate_modules(crate_key).get(mod_path, [])
+        fn_re = re.compile(
+            rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?fn\s+{re.escape(fn_name)}\s*[<(]"
+        )
         found = False
         for c in candidates:
             lines = c.read_text(encoding="utf-8", errors="replace").splitlines()
+            brace_depth = 0
+            cur_impl = None
             for idx, line in enumerate(lines):
-                if re.match(
-                    rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?fn\s+{re.escape(fn_name)}\s*[<(]",
-                    line,
-                ):
+                stripped = line.strip()
+                if stripped.startswith("//"):
+                    continue
+                if brace_depth == 0:
+                    m_imp = impl_re.match(line)
+                    if m_imp:
+                        cur_impl = m_imp.group(1).strip()
+                if fn_re.match(line):
                     ctx = "\n".join(lines[max(0, idx - 15):idx])
                     if rep_re.search(ctx):
-                        found = True
-                        break
+                        actual_owner = cur_impl if brace_depth == 1 else None
+                        if actual_owner == expected_owner:
+                            found = True
+                            break
+                brace_depth += stripped.count("{") - stripped.count("}")
+                if brace_depth <= 0:
+                    brace_depth = 0
+                    cur_impl = None
             if found:
                 break
         if not found:
