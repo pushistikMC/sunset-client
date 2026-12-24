@@ -83,6 +83,12 @@ def apply_starling_manifest(mod: dict, pin: dict) -> dict:
                 nb["ty"] = ty
                 new_bindings.append(nb)
             r["bindings"] = new_bindings
+        if r.get("id") == "hud":
+            r["kind"] = "RETURN"
+            r.pop("selector", None)
+            r.pop("ordinal", None)
+            r.pop("require", None)
+            r["bindings"] = [b for b in r.get("bindings", []) if b.get("name") != "corners"]
         mixins.append(r)
 
     native["module"] = modules
@@ -267,6 +273,23 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
         text = re.sub(r"\bGame<", f"{ty_name}<", text)
         text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
+        if helper == "src/mixins/hud.rs":
+            text = (
+                "// The HUD: ESP, tracers, name tags, then the watermark, module list and\n"
+                "// coordinates in their corners.\n"
+                "fn sunset_hud(\n"
+                "    game: &mut crate::game::ClientGame<'_>,\n"
+                "    batch: &mut sunrise_client::hud::HudBatch,\n"
+                ") {\n"
+                "    if !::sunset_core::lifecycle::RUNTIME.running() { return; }\n\n"
+                "    let mut corners = sunrise_client::extras_hud::Corners::new(\n"
+                "        batch.width,\n"
+                "        batch.height,\n"
+                "        game.effect_rows_height(),\n"
+                "    );\n"
+                "    crate::game::sunset::hud(game, batch, &mut corners);\n"
+                "}\n"
+            )
         write(path, text)
 
     for row in native["module"]:

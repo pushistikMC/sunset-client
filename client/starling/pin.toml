@@ -27,6 +27,8 @@ skip_mixins = [
     "mount_hearts",
     "mouse_key",
     "multitask_click",
+    "portal_after",
+    "portal_before",
     "press",
     "pretick",
     "reach",
