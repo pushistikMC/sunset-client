@@ -104,31 +104,102 @@ def check_starling_checkout(tree: Path, pin: dict, native: dict) -> None:
     if missing_files:
         raise ValueError(f"Missing Starling module target files: {missing_files}")
 
+    def crate_lib_path(crate_folder: str) -> Path:
+        cargo = tree / "crates" / crate_folder / "Cargo.toml"
+        if not cargo.is_file():
+            return tree / "crates" / crate_folder / "src" / "lib.rs"
+        txt = cargo.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r'\[lib\][^\[]*?path\s*=\s*"([^"]+)"', txt, re.S)
+        if m:
+            return (cargo.parent / m.group(1)).resolve()
+        return (cargo.parent / "src" / "lib.rs").resolve()
+
+    path_attr_re = re.compile(r'#\[path\s*=\s*"([^"]+)"\]')
+    include_re = re.compile(r'\binclude!\s*\(\s*"([^"]+)"\s*\)')
+    mod_cache: dict[str, dict[str, list[Path]]] = {}
+
+    def crate_modules(crate_key: str) -> dict[str, list[Path]]:
+        if crate_key in mod_cache:
+            return mod_cache[crate_key]
+        lib_rs = crate_lib_path(crate_key.replace("_", "-"))
+        mod_to_files: dict[str, list[Path]] = {}
+        visited: set[tuple[Path, str]] = set()
+
+        def walk(rs_file: Path, mod_path: str) -> None:
+            rs_file = rs_file.resolve()
+            if not rs_file.is_file():
+                return
+            visit_key = (rs_file, mod_path)
+            if visit_key in visited:
+                return
+            visited.add(visit_key)
+            mod_to_files.setdefault(mod_path, [])
+            if rs_file not in mod_to_files[mod_path]:
+                mod_to_files[mod_path].append(rs_file)
+            text = rs_file.read_text(encoding="utf-8", errors="replace")
+            pending_path: str | None = None
+            brace_depth = 0
+            is_root_file = (rs_file == lib_rs) or (rs_file.name == "mod.rs")
+            for raw_line in text.splitlines():
+                s = raw_line.strip()
+                if s.startswith("//"):
+                    continue
+                if brace_depth == 0:
+                    m_inc = include_re.search(s)
+                    if m_inc:
+                        walk((rs_file.parent / m_inc.group(1)).resolve(), mod_path)
+                        continue
+                    m_path = path_attr_re.search(s)
+                    if m_path:
+                        pending_path = m_path.group(1)
+                    m_mod = re.match(r'(?:pub(?:\([^)]*\))?\s+)?mod\s+([a-zA-Z0-9_]+)\s*;', s)
+                    if m_mod:
+                        name = m_mod.group(1)
+                        if pending_path:
+                            if is_root_file:
+                                child = rs_file.parent / pending_path
+                            else:
+                                alt = rs_file.parent / rs_file.stem / pending_path
+                                child = alt if alt.is_file() else (rs_file.parent / pending_path)
+                        else:
+                            base = rs_file.parent if is_root_file else (rs_file.parent / rs_file.stem)
+                            c1 = base / f"{name}.rs"
+                            c2 = base / name / "mod.rs"
+                            child = c1 if c1.is_file() else c2
+                        walk(child, f"{mod_path}::{name}")
+                        pending_path = None
+                    elif s and not s.startswith("#["):
+                        pending_path = None
+                brace_depth += s.count("{") - s.count("}")
+                if brace_depth < 0:
+                    brace_depth = 0
+
+        walk(lib_rs, crate_key)
+        mod_cache[crate_key] = mod_to_files
+        return mod_to_files
+
+    rep_re = re.compile(r'#\[(?:sunrise_mod_api_macros::)?replaceable(?:\([^)]*\))?\]')
     missing_targets = []
     for row in native["mixin"]:
         tgt = re.sub(r"<[^>]+>", "", row["target"])
         parts = tgt.split("::")
+        crate_key = parts[0]
         fn_name = parts[-1]
-        crate = parts[0].replace("_", "-")
-        mod_parts = [p for p in parts[1:-1] if not (p and p[0].isupper())]
-        base = tree / "crates" / crate / "src"
-        candidates = (
-            [base / "lib.rs"]
-            if not mod_parts
-            else [base.joinpath(*mod_parts).with_suffix(".rs"), base.joinpath(*mod_parts, "mod.rs")]
-        )
+        if len(parts) >= 3 and parts[-2] and parts[-2][0].isupper():
+            mod_path = "::".join(parts[:-2])
+        else:
+            mod_path = "::".join(parts[:-1])
+        candidates = crate_modules(crate_key).get(mod_path, [])
         found = False
         for c in candidates:
-            if not c.is_file():
-                continue
             lines = c.read_text(encoding="utf-8", errors="replace").splitlines()
             for idx, line in enumerate(lines):
                 if re.match(
                     rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?fn\s+{re.escape(fn_name)}\s*[<(]",
                     line,
                 ):
-                    ctx = "\n".join(lines[max(0, idx - 12):idx])
-                    if "replaceable" in ctx:
+                    ctx = "\n".join(lines[max(0, idx - 15):idx])
+                    if rep_re.search(ctx):
                         found = True
                         break
             if found:
