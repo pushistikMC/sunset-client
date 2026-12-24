@@ -98,18 +98,19 @@ jobs:
           distribution: temurin
           java-version: "25"
 
-      - name: Install Rust toolchain (aarch64-linux-android)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
+      - name: Install Rust toolchain (Starling pinned nightly + rust-src + aarch64-linux-android)
+        run: |
+          cd starling
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
+          echo "${HOME}/.cargo/bin" >> "${GITHUB_ENV}"
+          GITHUB_ENV='' bash tools/ci/rustup_install.sh --profile minimal --component rust-src --target aarch64-linux-android
 
       - name: Install cargo-ndk and system deps
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             pkg-config libasound2-dev libudev-dev cmake ninja-build unzip curl
-          cargo install cargo-ndk --locked
-          rustup component add rust-src
+          "${HOME}/.cargo/bin/cargo" install cargo-ndk --version 3.5.4 --locked
 
       - name: Install Android SDK & NDK r28c
         run: |
@@ -132,13 +133,14 @@ jobs:
           RUSTFLAGS: "-C prefer-dynamic"
           SUNRISE_GAME_BUILD_ID: ${{ env.STARLING_COMMIT }}
         run: |
+          export PATH="${HOME}/.cargo/bin:${PATH}"
           cd starling
           python3 tools/android_native_sdk.py prepare
-          python3 packaging/android/build_apk.py --abi "${STARLING_ABI}" --library-only --profile release
+          python3 packaging/android/build_apk.py --abi "${STARLING_ABI}" --library-only --profile fast
           mkdir -p "${GITHUB_WORKSPACE}/out"
           SUNRISE_UNSTAGED_SOURCE="$(pwd)" \
             python3 tools/android_native_sdk.py mods "${GITHUB_WORKSPACE}/out" \
-            "${GITHUB_WORKSPACE}/dist/${SMOD_NAME}" --profile release --abi "${STARLING_ABI}"
+            "${GITHUB_WORKSPACE}/dist/${SMOD_NAME}" --profile fast --abi "${STARLING_ABI}"
 
       - name: Upload compiled native-libs artifact
         uses: actions/upload-artifact@v4

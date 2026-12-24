@@ -119,8 +119,19 @@ def check_starling_checkout(tree: Path, pin: dict, native: dict) -> None:
         )
         found = False
         for c in candidates:
-            if c.is_file() and re.search(rf"\bfn\s+{re.escape(fn_name)}\b", c.read_text(encoding="utf-8", errors="replace")):
-                found = True
+            if not c.is_file():
+                continue
+            lines = c.read_text(encoding="utf-8", errors="replace").splitlines()
+            for idx, line in enumerate(lines):
+                if re.match(
+                    rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?fn\s+{re.escape(fn_name)}\s*[<(]",
+                    line,
+                ):
+                    ctx = "\n".join(lines[max(0, idx - 12):idx])
+                    if "replaceable" in ctx:
+                        found = True
+                        break
+            if found:
                 break
         if not found:
             missing_targets.append((row["id"], row["target"]))

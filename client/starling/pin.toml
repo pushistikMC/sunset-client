@@ -11,22 +11,35 @@ mixins_patch_sha256 = "c4a46bf9564e024727ff7c1661bdab68336971aa00e663e2c0ad54431
 # Modules whose target file does not exist in Starling 0.9.3.
 skip_modules = ["sort_buttons"]
 
-# Mixins whose target function was removed/refactored in Starling 0.9.3.
+# Mixins whose target function was removed/refactored or lacks #[replaceable] in Starling 0.9.3.
+# (Starling's functions.json only indexes #[replaceable] functions.)
 skip_mixins = [
+    "chunk_packet",
+    "click",
     "crosshair_draw",
     "crosshair_rect",
     "debug_chat_signed",
     "equip-legacy",
+    "gui_move_incoming_boundary",
     "hunger_bars",
+    "liquid_pick",
+    "mob_hit",
     "mount_hearts",
     "mouse_key",
     "multitask_click",
     "press",
+    "pretick",
+    "reach",
     "screen_keys",
+    "screen_move",
+    "settings",
+    "sky_shown",
     "sort",
     "sort_draw",
     "sort_press",
     "swing-hand",
+    "tab_marks_local",
+    "wall_hit",
     "zoom-fov",
     "zoom-turn",
 ]
