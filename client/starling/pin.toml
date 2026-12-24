@@ -42,6 +42,7 @@ skip_mixins = [
     "sort_press",
     "swing-hand",
     "tab_marks_local",
+    "vanish_completions",
     "wall_hit",
     "zoom-fov",
     "zoom-turn",

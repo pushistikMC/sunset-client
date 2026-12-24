@@ -92,6 +92,12 @@ def apply_starling_manifest(mod: dict, pin: dict) -> dict:
                 {"name": "value", "ty": "()", "value": "$value"},
                 *[b for b in r.get("bindings", []) if b.get("name") not in ("corners", "value")],
             ]
+        elif r.get("id") == "turn":
+            for b in r.get("bindings", []):
+                if b.get("value") == "xo":
+                    b["value"] = "dx"
+                elif b.get("value") == "yo":
+                    b["value"] = "dy"
         mixins.append(r)
 
     native["module"] = modules
