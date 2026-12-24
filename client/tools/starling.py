@@ -88,7 +88,10 @@ def apply_starling_manifest(mod: dict, pin: dict) -> dict:
             r.pop("selector", None)
             r.pop("ordinal", None)
             r.pop("require", None)
-            r["bindings"] = [b for b in r.get("bindings", []) if b.get("name") != "corners"]
+            r["bindings"] = [
+                {"name": "value", "ty": "()", "value": "$value"},
+                *[b for b in r.get("bindings", []) if b.get("name") not in ("corners", "value")],
+            ]
         mixins.append(r)
 
     native["module"] = modules
@@ -278,9 +281,11 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
                 "// The HUD: ESP, tracers, name tags, then the watermark, module list and\n"
                 "// coordinates in their corners.\n"
                 "fn sunset_hud(\n"
+                "    value: (),\n"
                 "    game: &mut crate::game::ClientGame<'_>,\n"
                 "    batch: &mut sunrise_client::hud::HudBatch,\n"
                 ") {\n"
+                "    let _ = value;\n"
                 "    if !::sunset_core::lifecycle::RUNTIME.running() { return; }\n\n"
                 "    let mut corners = sunrise_client::extras_hud::Corners::new(\n"
                 "        batch.width,\n"
