@@ -67,17 +67,19 @@ def apply_starling_manifest(mod: dict, pin: dict) -> dict:
             r["target"] = target_map[old_target]
         # Keep binding self/game type references aligned with split crates where applicable.
         if "bindings" in r:
+            target_type = None
+            if r["target"].startswith("sunrise_client_gameplay::"):
+                target_type = "ClientGame"
+            elif r["target"].startswith("sunrise_gameplay_common::"):
+                target_type = "CommonGame"
             new_bindings = []
             for b in r["bindings"]:
                 nb = dict(b)
                 ty = nb.get("ty", "")
-                if "sunrise_client::game::" in ty and r["target"].startswith("sunrise_client_gameplay::"):
-                    ty = ty.replace("sunrise_client::game::Game<", "sunrise_client_gameplay::game::ClientGame<")
-                    ty = ty.replace("crate::game::Game<", "crate::game::ClientGame<")
-                elif "crate::game::Game<" in ty and r["target"].startswith("sunrise_client_gameplay::"):
-                    ty = ty.replace("crate::game::Game<", "crate::game::ClientGame<")
-                elif "crate::game::Game<" in ty and r["target"].startswith("sunrise_gameplay_common::"):
-                    ty = ty.replace("crate::game::Game<", "crate::game::CommonGame<")
+                if target_type is not None:
+                    ty = ty.replace("sunrise_client::game::Game<", f"{r['target'].split('::')[0]}::game::{target_type}<")
+                    ty = ty.replace("crate::game::Game<", f"crate::game::{target_type}<")
+                    ty = re.sub(r"\bGame<", f"{target_type}<", ty)
                 nb["ty"] = ty
                 new_bindings.append(nb)
             r["bindings"] = new_bindings
@@ -242,6 +244,104 @@ def prune_unused_sources(folder: Path, native: dict) -> None:
             path.unlink()
 
 
+def rewrite_game_types(folder: Path, native: dict) -> None:
+    """Align Game<...>/Game:: type references in staged helpers and modules with Starling 0.9.3 split crates."""
+    helper_targets: dict[str, set[str]] = {}
+    for row in native["mixin"]:
+        target = row["target"]
+        if target.startswith("sunrise_client_gameplay::"):
+            ty_name = "ClientGame"
+        elif target.startswith("sunrise_gameplay_common::"):
+            ty_name = "CommonGame"
+        else:
+            continue
+        helper_targets.setdefault(row["helper"], set()).add(ty_name)
+
+    for helper, ty_names in helper_targets.items():
+        if len(ty_names) != 1:
+            raise ValueError(f"Helper {helper} is shared across incompatible game types: {sorted(ty_names)}")
+        ty_name = next(iter(ty_names))
+        path = folder / helper
+        text = read(path)
+        text = text.replace("sunrise_client::game::Game<", f"sunrise_client_gameplay::game::{ty_name}<")
+        text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
+        text = re.sub(r"\bGame<", f"{ty_name}<", text)
+        text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
+        write(path, text)
+
+    for row in native["module"]:
+        target_file = row["file"]
+        if target_file.startswith("crates/sunrise-client-gameplay/"):
+            ty_name = "ClientGame"
+        elif target_file.startswith("crates/sunrise-gameplay-common/"):
+            ty_name = "CommonGame"
+        else:
+            continue
+        path = folder / row["source"]
+        text = read(path)
+        text = text.replace("sunrise_client::game::Game<", f"sunrise_client_gameplay::game::{ty_name}<")
+        text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
+        text = re.sub(r"\bGame<", f"{ty_name}<", text)
+        text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
+        write(path, text)
+
+    # Verify every binding's name and type match the helper parameter list in declaration order.
+    bad_bindings = []
+    for row in native["mixin"]:
+        bindings = row.get("bindings", [])
+        if not bindings:
+            continue
+        code = read(folder / row["helper"])
+        m_fn = re.search(r"\bfn\s+[a-zA-Z0-9_]+\s*\(", code)
+        if not m_fn:
+            bad_bindings.append((row["id"], "no fn signature"))
+            continue
+        start = m_fn.end()
+        pdepth = 1
+        end = start
+        while end < len(code) and pdepth > 0:
+            if code[end] == "(":
+                pdepth += 1
+            elif code[end] == ")":
+                pdepth -= 1
+            end += 1
+        sig = code[start:end - 1]
+        params = []
+        depth = 0
+        buf = []
+        for i, ch in enumerate(sig):
+            if ch in "<([":
+                depth += 1
+            elif ch == ">" and (i == 0 or sig[i - 1] != "-"):
+                depth -= 1
+            elif ch in ")]":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                part = "".join(buf).strip()
+                if part:
+                    params.append(part)
+                buf = []
+                continue
+            buf.append(ch)
+        tail = "".join(buf).strip()
+        if tail:
+            params.append(tail)
+        parsed = []
+        for p in params:
+            if ":" not in p:
+                continue
+            pname, pty = p.split(":", 1)
+            parsed.append((pname.strip(), re.sub(r"\s+", "", pty.strip())))
+        for idx, b in enumerate(bindings):
+            bname = b["name"].strip()
+            bty = re.sub(r"\s+", "", b["ty"].strip())
+            if idx >= len(parsed) or parsed[idx] != (bname, bty):
+                got = parsed[idx] if idx < len(parsed) else None
+                bad_bindings.append((row["id"], f"param #{idx} expected ({bname!r}, {bty!r}), got {got!r}"))
+    if bad_bindings:
+        raise ValueError(f"Mismatched mixin bindings vs helper signatures: {bad_bindings[:10]}")
+
+
 def archive(folder: Path, path: Path) -> None:
     with zipfile.ZipFile(path, "x") as package:
         for file in sorted(f for f in folder.rglob("*") if f.is_file()):
@@ -265,6 +365,7 @@ def generate(output: Path, starling_tree: Path | None = None) -> tuple[dict, dic
         if starling_tree is not None:
             check_starling_checkout(starling_tree, pin, mod["native"])
         prune_unused_sources(staged, mod["native"])
+        rewrite_game_types(staged, mod["native"])
         write(staged / "sunrise-mod.toml", sunrise.encode(mod))
         # Include the port note inside the package root.
         note = PORT / "README.md"
