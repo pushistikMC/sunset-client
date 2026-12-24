@@ -295,6 +295,17 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
                 "    crate::game::sunset::hud(game, batch, &mut corners);\n"
                 "}\n"
             )
+        elif helper in ("src/mixins/chat_suggest_key.rs", "src/mixins/chat_suggest_click.rs", "src/mixins/turn.rs"):
+            text = text.replace("std::ops::ControlFlow<()>", "std::ops::ControlFlow<bool>")
+            text = text.replace("std::ops::ControlFlow::Break(())", "std::ops::ControlFlow::Break(true)")
+        elif helper == "src/mixins/particle_add.rs":
+            text = text.replace("std::ops::ControlFlow<()>", "std::ops::ControlFlow<bool>")
+            text = text.replace("std::ops::ControlFlow::Break(())", "std::ops::ControlFlow::Break(false)")
+        elif helper == "src/mixins/atmosphere_stars_hook.rs":
+            text = text.replace(
+                "std::ops::ControlFlow<(Vec<Vertex>, Option<(glam::Mat4, f32)>)>",
+                "std::ops::ControlFlow<(Vec<Vertex>, Vec<CelestialBody>, Option<(glam::Mat4, f32)>)>",
+            )
         write(path, text)
 
     for row in native["module"]:

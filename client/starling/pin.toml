@@ -14,6 +14,7 @@ skip_modules = ["sort_buttons"]
 # Mixins whose target function was removed/refactored or lacks #[replaceable] in Starling 0.9.3.
 # (Starling's functions.json only indexes #[replaceable] functions.)
 skip_mixins = [
+    "boat-ride",
     "chunk_packet",
     "click",
     "crosshair_draw",
