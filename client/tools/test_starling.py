@@ -50,6 +50,24 @@ class RewriteGameImportsTests(unittest.TestCase):
             "fn f(game: &ClientGame<'_>) {}\n",
         )
 
+    def test_moves_game_import_from_crate_game_group(self):
+        source = "use crate::game::{Game, Hit};\nfn f(game: &ClientGame<'_>) {}\n"
+
+        self.assertEqual(
+            rewrite_game_imports(source, "ClientGame"),
+            "use crate::game::ClientGame;\n"
+            "use crate::game::{Hit};\n"
+            "fn f(game: &ClientGame<'_>) {}\n",
+        )
+
+    def test_moves_single_game_import_from_crate_game(self):
+        source = "use crate::game::Game;\nfn f(game: &ClientGame<'_>) {}\n"
+
+        self.assertEqual(
+            rewrite_game_imports(source, "ClientGame"),
+            "use crate::game::ClientGame;\n\nfn f(game: &ClientGame<'_>) {}\n",
+        )
+
     def test_common_game_dimension_path(self):
         source = "use super::{Game, Dim};\n"
 

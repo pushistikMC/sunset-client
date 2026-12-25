@@ -285,7 +285,8 @@ def rewrite_game_imports(text: str, game_type: str) -> str:
         return [item for item in result if item]
 
     def rewrite_group(match: re.Match[str]) -> str:
-        items = split_items(match.group(1))
+        root, grouped_items = match.groups()
+        items = split_items(grouped_items)
         keep = []
         for item in items:
             if item in moved:
@@ -294,12 +295,13 @@ def rewrite_game_imports(text: str, game_type: str) -> str:
                 keep.append(item)
         if not keep:
             return ""
-        return "use super::{" + ", ".join(keep) + "};"
+        return f"use {root}::{{" + ", ".join(keep) + "};"
 
-    text = re.sub(r"use super::\{((?:[^{}]|\{[^{}]*\})*)\};", rewrite_group, text)
+    text = re.sub(r"use (super|crate::game)::\{((?:[^{}]|\{[^{}]*\})*)\};", rewrite_group, text)
     for name, path in moved.items():
-        text = re.sub(rf"\buse super::{name}\s*;", "", text)
-        text = re.sub(rf"\bsuper::{name}\b", path, text)
+        for root in ("super", "crate::game"):
+            text = re.sub(rf"\buse {root}::{name}\s*;", "", text)
+            text = re.sub(rf"\b{root}::{name}\b", path, text)
     if re.search(rf"\b{game_type}\b", text) and f"use crate::game::{game_type};" not in text:
         imports.add(f"crate::game::{game_type}")
     if imports:
@@ -330,6 +332,7 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
         text = re.sub(r"\bGame<", f"{ty_name}<", text)
         text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
+        text = rewrite_game_imports(text, ty_name)
         if helper == "src/mixins/hud.rs":
             text = (
                 "// The HUD: ESP, tracers, name tags, then the watermark, module list and\n"
