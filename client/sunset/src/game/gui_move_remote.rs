@@ -1,6 +1,6 @@
 // The own-inventory transaction uses the same menu prediction as an ordinary click.
 use super::*;
-use horizon_protocol::packets::play::{Clientbound as C, Serverbound as S};
+use horizon_protocol::packets::play::{self, Clientbound as C, Serverbound as S};
 
 #[derive(Clone)]
 pub(crate) struct Snapshot {
