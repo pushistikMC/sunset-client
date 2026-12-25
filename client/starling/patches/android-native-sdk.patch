@@ -15,14 +15,11 @@ diff --git a/tools/android_native_sdk.py b/tools/android_native_sdk.py
          text = "".join(f.read_text(encoding="utf-8") for f in (dest / "src").rglob("*.rs"))
          package_name = f"smod-{set_id}-patched-{name}"
          lines = ["[package]", f'name = "{package_name}"', 'version = "0.0.0"', 'edition = "2024"',
-@@ -411,5 +416,5 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
-         for lib_name, path in sorted(libraries.items()):
--            if re.search(r"\b" + re.escape(lib_name) + r"\s*::", text):
-+            if re.search(r"\b" + re.escape(lib_name) + r"(?:\s*::|\s*\{|\s+as\b)", text):
-                 package = tomllib.loads((path / "Cargo.toml").read_text())["package"]["name"]
-                 # No default features: the APK's own build (crates/sunrise-android) names the game's, and the
-                 # defaults would bring the desktop's (controllers: hidapi, libudev).
-@@ -419,1 +424,15 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
+@@ -406,13 +411,27 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
+         for other in names:
+             if other != name and other.startswith(name + "_") and re.search(r"\b" + re.escape(other) + r"\b", text):
+                 lines.append(f'{other} = {{ path = "{(folder / f"{set_id}-patched-{other}").as_posix()}", '
+                              f'package = "smod-{set_id}-patched-{other}" }}')
 +        source_crate = name.removeprefix("sunrise_patched_").replace("_", "-")
 +        source_manifest = ROOT / "crates" / f"sunrise-{source_crate}" / "Cargo.toml"
 +        game = tomllib.loads(source_manifest.read_text())
@@ -37,6 +34,15 @@ diff --git a/tools/android_native_sdk.py b/tools/android_native_sdk.py
 +                    external[dep] = combined
 +                else:
 +                    external[dep] = spec
+         for lib_name, path in sorted(libraries.items()):
+-            if re.search(r"\b" + re.escape(lib_name) + r"\s*::", text):
++            if lib_name not in external and re.search(r"\b" + re.escape(lib_name) + r"(?:\s*::|\s*\{|\s+as\b)", text):
+                 package = tomllib.loads((path / "Cargo.toml").read_text())["package"]["name"]
+                 # No default features: the APK's own build (crates/sunrise-android) names the game's, and the
+                 # defaults would bring the desktop's (controllers: hidapi, libudev).
+                 features = f', features = {json.dumps(list(game_features()))}' if package == "sunrise-client" else ""
+                 lines.append(f'{lib_name} = {{ path = "{path.as_posix()}", package = "{package}", '
+                              f'default-features = false{features} }}')
          for package, spec in sorted(external.items()):
 @@ -427,3 +446,24 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
 -            fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in spec.items() if key != "optional")
