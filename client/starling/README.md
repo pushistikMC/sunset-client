@@ -45,3 +45,7 @@ Because Starling native mods are Rust mixin bundles compiled against Starling's 
 exact APK build (`tools/android_native_sdk.py` + Android NDK r28c + Rust `aarch64-linux-android`), the `.smod`
 itself is a source package. Use `.github/workflows/build-starling-smod.yml` on GitHub Actions to assemble,
 validate, and optionally run the full `arm64-v8a` native compile.
+
+The optional native-build job applies `patches/android-native-sdk.patch` to the pinned Starling v0.9.3
+checkout. It fixes missing dependency detection for `pub use sunrise_command as command` and re-exports
+`raw_payloads` into the mirrored client-lib crate root, both required by the generated native patch crates.
