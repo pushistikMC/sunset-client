@@ -35,6 +35,7 @@ skip_mixins = [
     "reach",
     "screen_keys",
     "screen_move",
+    "sent_look",
     "settings",
     "sky_shown",
     "sort",
