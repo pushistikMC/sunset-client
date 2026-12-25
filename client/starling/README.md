@@ -49,6 +49,6 @@ validate, and optionally run the full `arm64-v8a` native compile.
 The optional native-build job applies `patches/android-native-sdk.patch` to the pinned Starling v0.9.3
 checkout. It fixes missing dependency detection for `pub use sunrise_command as command` and re-exports
 `raw_payloads` into the mirrored client-lib crate root, both required by the generated native patch crates.
-It also derives each generated patch crate's external dependencies from its matching split-game crate,
-including Android and non-macOS target dependencies, so optional rendering crates such as `wgpu` and
-`ab_glyph` are present when their copied source uses them.
+It also derives each generated patch crate's direct dependencies from its matching split-game crate,
+including local aliases and Android/non-macOS target dependencies, so rendering crates such as `wgpu`,
+`ab_glyph`, and Sunrise's theme/command crates are available to copied source.
