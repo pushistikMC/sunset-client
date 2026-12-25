@@ -26,6 +26,7 @@ skip_mixins = [
     "liquid_pick",
     "mob_hit",
     "mount_hearts",
+    "mount_xp",
     "mouse_key",
     "multitask_click",
     "portal_after",
