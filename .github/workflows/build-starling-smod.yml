@@ -92,9 +92,6 @@ jobs:
           path: starling
           fetch-depth: 1
 
-      - name: Patch Starling v0.9.3 native build generator
-        run: git -C starling apply "${GITHUB_WORKSPACE}/sunset-client/client/starling/patches/android-native-sdk.patch"
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -152,6 +149,7 @@ jobs:
             mv ../staging/stage-in .unstaged
             rm -rf ../staging
           fi
+          git apply "${GITHUB_WORKSPACE}/sunset-client/client/starling/patches/android-native-sdk.patch"
           # Build host tool WITHOUT -C prefer-dynamic (LTO forbids prefer-dynamic).
           CARGO_TARGET_DIR="${PWD}/target/host-tools" \
             cargo build --release -p sunrise-native-build --bin sunrise-android-patch

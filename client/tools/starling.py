@@ -309,6 +309,10 @@ def rewrite_game_imports(text: str, game_type: str, *, add_imports: bool = True)
     return text
 
 
+def rewrite_screen_effect_inputs(text: str) -> str:
+    return text.replace("        fire_lower: input.fire_lower,\n", "")
+
+
 def rewrite_game_types(folder: Path, native: dict) -> None:
     """Align Game<...>/Game:: type references in staged helpers and modules with Starling 0.9.3 split crates."""
     helper_targets: dict[str, set[str]] = {}
@@ -361,6 +365,11 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
                 "std::ops::ControlFlow<(Vec<Vertex>, Vec<CelestialBody>, Option<(glam::Mat4, f32)>)>",
             )
         write(path, text)
+
+    for row in native["mixin"]:
+        if row["helper"] == "src/mixins/overlay_hook.rs":
+            path = folder / row["helper"]
+            write(path, rewrite_screen_effect_inputs(read(path)))
 
     particle_add = folder / "src/mixins/particle_add.rs"
     if particle_add.is_file():

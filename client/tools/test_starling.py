@@ -1,6 +1,6 @@
 import unittest
 
-from starling import rewrite_game_imports
+from starling import rewrite_game_imports, rewrite_screen_effect_inputs
 
 
 class RewriteGameImportsTests(unittest.TestCase):
@@ -84,6 +84,14 @@ class RewriteGameImportsTests(unittest.TestCase):
         self.assertEqual(
             rewrite_game_imports(source, "ClientGame", add_imports=False),
             "fn f(game: &mut ClientGame<'_>) {}\n",
+        )
+
+    def test_removes_screen_input_field_missing_in_starling(self):
+        source = "        on_fire: input.on_fire,\n        fire_lower: input.fire_lower,\n"
+
+        self.assertEqual(
+            rewrite_screen_effect_inputs(source),
+            "        on_fire: input.on_fire,\n",
         )
 
 

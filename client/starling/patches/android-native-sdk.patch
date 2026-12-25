@@ -1,7 +1,7 @@
 diff --git a/tools/android_native_sdk.py b/tools/android_native_sdk.py
 --- a/tools/android_native_sdk.py
 +++ b/tools/android_native_sdk.py
-@@ -391,7 +391,10 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
+@@ -391,7 +391,12 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
          lib = dest / "src" / "lib.rs"
          kept = [line for line in lib.read_text(encoding="utf-8").splitlines(keepends=True)
                  if not re.fullmatch(r"\s*pub use ::sunrise_\w+(::\w+)*_tests;\s*", line)]
@@ -9,18 +9,20 @@ diff --git a/tools/android_native_sdk.py b/tools/android_native_sdk.py
 +        patched_source = game_calls("".join(kept))
 +        if name == "sunrise_patched_client_lib" and "crate::raw_payloads" in patched_source:
 +            patched_source += "\npub use crate::sunrise_client_lib::raw_payloads;\n"
++        if name == "sunrise_patched_client_render" and "crate::blocks" in patched_source:
++            patched_source += "\npub use sunrise_client_render::blocks;\n"
 +        lib.write_bytes(patched_source.encode("utf-8"))
          text = "".join(f.read_text(encoding="utf-8") for f in (dest / "src").rglob("*.rs"))
          package_name = f"smod-{set_id}-patched-{name}"
          lines = ["[package]", f'name = "{package_name}"', 'version = "0.0.0"', 'edition = "2024"',
-@@ -411,5 +414,5 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
+@@ -411,5 +416,5 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
          for lib_name, path in sorted(libraries.items()):
 -            if re.search(r"\b" + re.escape(lib_name) + r"\s*::", text):
 +            if re.search(r"\b" + re.escape(lib_name) + r"(?:\s*::|\s*\{|\s+as\b)", text):
                  package = tomllib.loads((path / "Cargo.toml").read_text())["package"]["name"]
                  # No default features: the APK's own build (crates/sunrise-android) names the game's, and the
                  # defaults would bring the desktop's (controllers: hidapi, libudev).
-@@ -419,1 +422,15 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
+@@ -419,1 +424,15 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
 +        source_crate = name.removeprefix("sunrise_patched_").replace("_", "-")
 +        source_manifest = ROOT / "crates" / f"sunrise-{source_crate}" / "Cargo.toml"
 +        game = tomllib.loads(source_manifest.read_text())
@@ -36,7 +38,7 @@ diff --git a/tools/android_native_sdk.py b/tools/android_native_sdk.py
 +                else:
 +                    external[dep] = spec
          for package, spec in sorted(external.items()):
-@@ -427,3 +444,24 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
+@@ -427,3 +446,24 @@ def patched(set_id: str, mixins: list[dict], folder: Path, commit: str, abi: str
 -            fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in spec.items() if key != "optional")
 -            lines.append(f'{ext} = {{ package = "{package}", {fields} }}')
 +            fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in spec.items() if key not in ("optional", "package"))
