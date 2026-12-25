@@ -48,8 +48,8 @@ diff --git a/tools/android_native_sdk.py b/tools/android_native_sdk.py
 -            fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in spec.items() if key != "optional")
 -            lines.append(f'{ext} = {{ package = "{package}", {fields} }}')
 +            fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in spec.items() if key not in ("optional", "package"))
-+            package_name = spec.get("package", package)
-+            lines.append(f'{ext} = {{ package = "{package_name}", {fields} }}')
++            external_package_name = spec.get("package", package)
++            lines.append(f'{ext} = {{ package = "{external_package_name}", {fields} }}')
 +        for package, spec in sorted(external.items()):
 +            ext = package.replace("-", "_")
 +            if any(line.startswith(f"{ext} = {{") for line in lines):
@@ -58,15 +58,15 @@ diff --git a/tools/android_native_sdk.py b/tools/android_native_sdk.py
 +                spec = {"version": spec}
 +            if spec.get("workspace"):
 +                continue
-+            package_name = spec.get("package", package)
++            external_package_name = spec.get("package", package)
 +            if "path" in spec:
 +                path = (source_manifest.parent / spec["path"]).resolve().as_posix()
 +                fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in spec.items() if key not in ("optional", "package", "path", "workspace"))
 +                attributes = f", {fields}" if fields else ""
-+                lines.append(f'{ext} = {{ path = "{path}", package = "{package_name}"{attributes} }}')
++                lines.append(f'{ext} = {{ path = "{path}", package = "{external_package_name}"{attributes} }}')
 +                continue
 +            fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in spec.items() if key not in ("optional", "package"))
-+            lines.append(f'{ext} = {{ package = "{package_name}", {fields} }}')
++            lines.append(f'{ext} = {{ package = "{external_package_name}", {fields} }}')
 +        if "pub use sunrise_command as command;" in text and not any(line.startswith("sunrise_command = ") for line in lines):
 +            path = libraries["sunrise_command"]
 +            lines.append(f'sunrise_command = {{ path = "{path.as_posix()}", package = "sunrise-command", default-features = false }}')
