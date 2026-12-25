@@ -259,7 +259,7 @@ def prune_unused_sources(folder: Path, native: dict) -> None:
             path.unlink()
 
 
-def rewrite_game_imports(text: str, game_type: str) -> str:
+def rewrite_game_imports(text: str, game_type: str, *, add_imports: bool = True) -> str:
     """Move imported game types to the paths used by Starling's split game crates."""
     dim_crate = "sunrise_client" if game_type == "ClientGame" else "sunrise_gameplay_common"
     moved = {
@@ -302,9 +302,9 @@ def rewrite_game_imports(text: str, game_type: str) -> str:
         for root in ("super", "crate::game"):
             text = re.sub(rf"\buse {root}::{name}\s*;", "", text)
             text = re.sub(rf"\b{root}::{name}\b", path, text)
-    if re.search(rf"\b{game_type}\b", text) and f"use crate::game::{game_type};" not in text:
+    if add_imports and re.search(rf"\b{game_type}\b", text) and f"use crate::game::{game_type};" not in text:
         imports.add(f"crate::game::{game_type}")
-    if imports:
+    if add_imports and imports:
         text = "\n".join(f"use {path};" for path in sorted(imports)) + "\n" + text
     return text
 
@@ -332,7 +332,7 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
         text = re.sub(r"\bGame<", f"{ty_name}<", text)
         text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
-        text = rewrite_game_imports(text, ty_name)
+        text = rewrite_game_imports(text, ty_name, add_imports=False)
         if helper == "src/mixins/hud.rs":
             text = (
                 "// The HUD: ESP, tracers, name tags, then the watermark, module list and\n"

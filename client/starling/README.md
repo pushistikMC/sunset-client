@@ -15,6 +15,7 @@ to **Starling v0.9.3** (`starling-client/starling` tag `v0.9.3`, commit
   - `sunrise-client/src/game*` → `crates/sunrise-client-gameplay/src/game*`,
     `crates/sunrise-gameplay-common/src/game*`, and `crates/sunrise-gameplay/src/game*`
   - `Game<'_>` → `ClientGame<'_>` / `CommonGame<'_>` / `ServerGame` as appropriate
+  - Mixin helpers retain the target module's imports; Starling requires helper files to contain one private function and no top-level `use` lines.
   - `sunrise_client_input::input::modify_input` → `sunrise_game_data::move_input::modify_input`
   - `sunrise_client_lib::clock::FixedStep::advance` → `sunrise_sim::clock::FixedStep::advance`
   - `sunrise_client_lib::*` (`first_person`, `item_activation`, `net`, `player_sync`) → `sunrise_client::*`

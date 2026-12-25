@@ -78,6 +78,14 @@ class RewriteGameImportsTests(unittest.TestCase):
             "\n",
         )
 
+    def test_helper_game_type_does_not_add_import(self):
+        source = "fn f(game: &mut ClientGame<'_>) {}\n"
+
+        self.assertEqual(
+            rewrite_game_imports(source, "ClientGame", add_imports=False),
+            "fn f(game: &mut ClientGame<'_>) {}\n",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
