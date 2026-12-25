@@ -165,6 +165,19 @@ jobs:
             python3 tools/android_native_sdk.py mods "${GITHUB_WORKSPACE}/out" \
             "${GITHUB_WORKSPACE}/dist/${SMOD_NAME}" --profile fast --abi "${STARLING_ABI}"
 
+      - name: Show generated Zip dependencies on failure
+        if: failure()
+        run: |
+          for manifest in \
+            starling/native-mods-build/sunset-library/Cargo.toml \
+            starling/native-mods-build/sunset-patched-sunrise_patched_client_gameplay/Cargo.toml; do
+            if [ -f "${manifest}" ]; then
+              echo "=== ${manifest} ==="
+              grep -n -C 2 -E 'zip|sunrise_patched_client_gameplay' "${manifest}" || true
+            fi
+          done
+          find starling/native-mods-build -name Cargo.toml -print
+
       - name: Upload compiled native-libs artifact
         uses: actions/upload-artifact@v4
         with:
