@@ -259,6 +259,54 @@ def prune_unused_sources(folder: Path, native: dict) -> None:
             path.unlink()
 
 
+def rewrite_game_imports(text: str, game_type: str) -> str:
+    """Move imported game types to the paths used by Starling's split game crates."""
+    dim_crate = "sunrise_client" if game_type == "ClientGame" else "sunrise_gameplay_common"
+    moved = {
+        "Game": f"crate::game::{game_type}",
+        "Dim": f"{dim_crate}::game::Dim",
+        "Screen": "crate::game::machines_client::Screen",
+    }
+    imports: set[str] = set()
+
+    def split_items(items: str) -> list[str]:
+        result = []
+        depth = 0
+        start = 0
+        for index, char in enumerate(items):
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+            elif char == "," and depth == 0:
+                result.append(items[start:index].strip())
+                start = index + 1
+        result.append(items[start:].strip())
+        return [item for item in result if item]
+
+    def rewrite_group(match: re.Match[str]) -> str:
+        items = split_items(match.group(1))
+        keep = []
+        for item in items:
+            if item in moved:
+                imports.add(moved[item])
+            else:
+                keep.append(item)
+        if not keep:
+            return ""
+        return "use super::{" + ", ".join(keep) + "};"
+
+    text = re.sub(r"use super::\{((?:[^{}]|\{[^{}]*\})*)\};", rewrite_group, text)
+    for name, path in moved.items():
+        text = re.sub(rf"\buse super::{name}\s*;", "", text)
+        text = re.sub(rf"\bsuper::{name}\b", path, text)
+    if re.search(rf"\b{game_type}\b", text) and f"use crate::game::{game_type};" not in text:
+        imports.add(f"crate::game::{game_type}")
+    if imports:
+        text = "\n".join(f"use {path};" for path in sorted(imports)) + "\n" + text
+    return text
+
+
 def rewrite_game_types(folder: Path, native: dict) -> None:
     """Align Game<...>/Game:: type references in staged helpers and modules with Starling 0.9.3 split crates."""
     helper_targets: dict[str, set[str]] = {}
@@ -332,6 +380,7 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
         text = re.sub(r"\bGame<", f"{ty_name}<", text)
         text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
+        text = rewrite_game_imports(text, ty_name)
         write(path, text)
 
     # Verify every binding's name and type match the helper parameter list in declaration order.

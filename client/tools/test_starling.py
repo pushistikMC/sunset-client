@@ -1,0 +1,65 @@
+import unittest
+
+from starling import rewrite_game_imports
+
+
+class RewriteGameImportsTests(unittest.TestCase):
+    def test_moves_game_import_from_super(self):
+        source = "use super::{Break, Game, Goto};\nfn f(game: &ClientGame<'_>) {}\n"
+
+        self.assertEqual(
+            rewrite_game_imports(source, "ClientGame"),
+            "use crate::game::ClientGame;\n"
+            "use super::{Break, Goto};\n"
+            "fn f(game: &ClientGame<'_>) {}\n",
+        )
+
+    def test_moves_single_game_import_from_super(self):
+        source = "use super::Game;\nfn f(game: &ClientGame<'_>) {}\n"
+
+        self.assertEqual(
+            rewrite_game_imports(source, "ClientGame"),
+            "use crate::game::ClientGame;\n\nfn f(game: &ClientGame<'_>) {}\n",
+        )
+
+    def test_moves_client_screen_and_dimension_imports(self):
+        source = (
+            "use super::{Dim, Game, Screen};\n"
+            "fn f(game: &ClientGame<'_>) -> Option<super::Dim> { None }\n"
+        )
+
+        self.assertEqual(
+            rewrite_game_imports(source, "ClientGame"),
+            "use crate::game::ClientGame;\n"
+            "use crate::game::machines_client::Screen;\n"
+            "use sunrise_client::game::Dim;\n"
+            "\n"
+            "fn f(game: &ClientGame<'_>) -> Option<sunrise_client::game::Dim> { None }\n",
+        )
+
+    def test_preserves_nested_super_imports(self):
+        source = (
+            "use super::{Game, sunset::{Shape, accent}};\n"
+            "fn f(game: &ClientGame<'_>) {}\n"
+        )
+
+        self.assertEqual(
+            rewrite_game_imports(source, "ClientGame"),
+            "use crate::game::ClientGame;\n"
+            "use super::{sunset::{Shape, accent}};\n"
+            "fn f(game: &ClientGame<'_>) {}\n",
+        )
+
+    def test_common_game_dimension_path(self):
+        source = "use super::{Game, Dim};\n"
+
+        self.assertEqual(
+            rewrite_game_imports(source, "CommonGame"),
+            "use crate::game::CommonGame;\n"
+            "use sunrise_gameplay_common::game::Dim;\n"
+            "\n",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
