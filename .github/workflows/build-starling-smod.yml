@@ -93,7 +93,7 @@ jobs:
           fetch-depth: 1
 
       - name: Patch Starling v0.9.3 native build generator
-        run: git -C starling apply sunset-client/client/starling/patches/android-native-sdk.patch
+        run: git -C starling apply "${GITHUB_WORKSPACE}/sunset-client/client/starling/patches/android-native-sdk.patch"
 
       - name: Set up Python
         uses: actions/setup-python@v5
