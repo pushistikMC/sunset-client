@@ -408,6 +408,9 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
             "sunrise_gameplay_common::game::native_entity_refs_common::NativeEntityRefsCommonGameExt1",
             "sunrise_gameplay_common::game::native_hooks::mod_settings::ModSettingsGameExt",
             "sunrise_gameplay_common::game::collision_source::CollisionSourceGameExt1",
+            "sunrise_gameplay_common::game::GameGameExt1",
+            "sunrise_gameplay_common::game::GameGameExt3",
+            "sunrise_gameplay_common::game::clip_ray::ClipRayGameExt1",
         )
     )
 
@@ -582,6 +585,220 @@ def rewrite_game_fields(folder: Path, native: dict, tree: Path) -> None:
             write(path, rewrite_code(read(path)))
 
 
+def _rewrite_entity_core_fields(text: str) -> str:
+    """Rewrite direct .id/.position/.velocity accesses to .core.* for Starling v0.9.3 EntityCore structs."""
+    core_collections = (
+        r"(?:mobs|projectiles|dropped|carts|boats|rockets|tnts|tridents|paintings|item_frames|armor_stands)"
+    )
+    core_types = (
+        r"(?:Mob|Projectile|ItemEntity|Minecart|Boat|Rocket|PrimedTnt|ThrownTrident|Painting|ItemFrame|ArmorStand)"
+    )
+    for_re = re.compile(
+        rf"\bfor\s+(?:mut\s+|&\s*(?:mut\s+)?)?([a-z_][a-z0-9_]*)\s+in\b[^{{]*\bentities\.{core_collections}\b"
+    )
+    fn_param_re = re.compile(
+        rf"\b([a-z_][a-z0-9_]*)\s*:\s*(?:&\s*(?:'[a-z_]+\s+)?(?:mut\s+)?)?(?:[a-zA-Z0-9_]+::)*{core_types}\b"
+    )
+    closure_re = re.compile(
+        rf"\bentities\.{core_collections}\b[^;\n]*"
+    )
+    closure_param_re = re.compile(r"\|\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\|")
+    let_find_re = re.compile(
+        rf"\blet\s+(?:Some\(\s*)?(?:mut\s+)?([a-z_][a-z0-9_]*)\s*(?:\)\s*)?=\s*[^;]*\bentities\.{core_collections}\b[^;]*\.(?:find|get)\s*\("
+    )
+
+    def rewrite_span(seg: str, var: str) -> str:
+        pat = re.compile(rf"(?<![.\w]){re.escape(var)}\.(id|position|velocity)\b(?!\s*\()")
+        return pat.sub(rf"{var}.core.\1", seg)
+
+    def find_matching_brace(s: str, open_idx: int) -> int:
+        depth = 0
+        i = open_idx
+        n = len(s)
+        in_str = False
+        while i < n:
+            ch = s[i]
+            if in_str:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == "/" and i + 1 < n and s[i + 1] == "/":
+                    nl = s.find("\n", i)
+                    i = n if nl < 0 else nl + 1
+                    continue
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        return i
+            i += 1
+        return -1
+
+    # 1) Closure parameters inside entities.<col> chains on the same line/statement.
+    out_lines = []
+    for line in text.splitlines(keepends=True):
+        if line.lstrip().startswith("//"):
+            out_lines.append(line)
+            continue
+        for cm in closure_re.finditer(line):
+            frag = cm.group(0)
+            for pm in closure_param_re.finditer(frag):
+                var = pm.group(1)
+                start = cm.start() + pm.end()
+                tail = line[start:]
+                line = line[:start] + rewrite_span(tail, var)
+        out_lines.append(line)
+    text = "".join(out_lines)
+
+    # 2) `for var in ... entities.<col> { ... }`
+    # Collect spans first so we don't shift indices during iteration.
+    for_spans = []
+    for fm in for_re.finditer(text):
+        var = fm.group(1)
+        brace = text.find("{", fm.end())
+        if brace < 0:
+            continue
+        end = find_matching_brace(text, brace)
+        if end < 0:
+            continue
+        for_spans.append((brace, end, var))
+    for brace, end, var in sorted(for_spans, key=lambda x: x[0], reverse=True):
+        text = text[:brace] + rewrite_span(text[brace:end + 1], var) + text[end + 1:]
+
+    # 3) Function parameters typed as EntityCore structs.
+    fn_re = re.compile(r"\bfn\s+[a-zA-Z0-9_]+\s*(?:<[^>]*>)?\s*\(")
+    fn_spans = []
+    for fm in fn_re.finditer(text):
+        pdepth = 1
+        i = fm.end()
+        while i < len(text) and pdepth > 0:
+            if text[i] == "(":
+                pdepth += 1
+            elif text[i] == ")":
+                pdepth -= 1
+            i += 1
+        sig = text[fm.end():i - 1]
+        vars_found = [pm.group(1) for pm in fn_param_re.finditer(sig) if pm.group(1) != "self"]
+        if not vars_found:
+            continue
+        brace = text.find("{", i)
+        if brace < 0:
+            continue
+        semi = text.find(";", i)
+        if 0 <= semi < brace:
+            continue
+        end = find_matching_brace(text, brace)
+        if end < 0:
+            continue
+        fn_spans.append((brace, end, vars_found))
+    for brace, end, vars_found in sorted(fn_spans, key=lambda x: x[0], reverse=True):
+        body = text[brace:end + 1]
+        for var in vars_found:
+            body = rewrite_span(body, var)
+        text = text[:brace] + body + text[end + 1:]
+
+    # 4) `let (Some(var)|var) = ... entities.<col>...find/get(...);` — apply to rest of enclosing block.
+    let_spans = []
+    for lm in let_find_re.finditer(text):
+        var = lm.group(1)
+        semi = text.find(";", lm.end())
+        if semi < 0:
+            continue
+        # Walk backwards to find enclosing '{'
+        depth = 0
+        start = semi + 1
+        k = lm.start()
+        while k >= 0:
+            ch = text[k]
+            if ch == "}":
+                depth += 1
+            elif ch == "{":
+                if depth == 0:
+                    end = find_matching_brace(text, k)
+                    if end > start:
+                        let_spans.append((start, end, var))
+                    break
+                depth -= 1
+            k -= 1
+    for start, end, var in sorted(let_spans, key=lambda x: x[0], reverse=True):
+        text = text[:start] + rewrite_span(text[start:end], var) + text[end:]
+
+    return text
+
+
+def _rewrite_mouse_buttons(text: str) -> str:
+    """Rewrite removed ClientState.{left,right} bool fields to physical_buttons operations."""
+    btn = {"left": "winit::event::MouseButton::Left", "right": "winit::event::MouseButton::Right"}
+    out_lines = []
+    for line in text.splitlines(keepends=True):
+        if line.lstrip().startswith("//"):
+            out_lines.append(line)
+            continue
+        # Tuple reset: `(game.left, game.right) = (false, false);`
+        line = re.sub(
+            r"\(\s*(game|this)\.left\s*,\s*\1\.right\s*\)\s*=\s*\(\s*false\s*,\s*false\s*\)\s*;",
+            lambda m: (
+                f"{{ {m.group(1)}.client.physical_buttons.remove(&{btn['left']}); "
+                f"{m.group(1)}.client.physical_buttons.remove(&{btn['right']}); }}"
+            ),
+            line,
+        )
+        # Direct false assignment: `game.right = false;`
+        line = re.sub(
+            r"\b(game|this)\.(left|right)\s*=\s*false\s*;",
+            lambda m: f"{m.group(1)}.client.physical_buttons.remove(&{btn[m.group(2)]});",
+            line,
+        )
+        # General assignment: `game.right = <expr>;`
+        line = re.sub(
+            r"\b(game|this)\.(left|right)\s*=\s*([^;]+);",
+            lambda m: (
+                f"{{ let __sunset_btn = {m.group(3).strip()}; "
+                f"if __sunset_btn {{ {m.group(1)}.client.physical_buttons.insert({btn[m.group(2)]}); }} "
+                f"else {{ {m.group(1)}.client.physical_buttons.remove(&{btn[m.group(2)]}); }} }}"
+            ),
+            line,
+        )
+        # Reads: `game.right` / `this.left`
+        line = re.sub(
+            r"(?<![.\w])(game|this)\.(left|right)\b(?!\s*(?:=|\())",
+            lambda m: f"{m.group(1)}.client.physical_buttons.contains(&{btn[m.group(2)]})",
+            line,
+        )
+        out_lines.append(line)
+    return "".join(out_lines)
+
+
+def rewrite_starling_compat(folder: Path, native: dict) -> None:
+    """Apply remaining Starling v0.9.3 API compatibility rewrites to client gameplay files."""
+    client_files: set[str] = set()
+    for row in native["mixin"]:
+        if row["target"].startswith("sunrise_client_gameplay::"):
+            client_files.add(row["helper"])
+    for row in native["module"]:
+        if row["file"].startswith("crates/sunrise-client-gameplay/"):
+            client_files.add(row["source"])
+
+    for rel in sorted(client_files):
+        path = folder / rel
+        if not path.is_file():
+            continue
+        text = read(path)
+        text = re.sub(r"\b(game|this)\.common\.creatures\.projectiles\b", r"\1.common.entities.projectiles", text)
+        text = re.sub(r"\b(game|this)\.creatures\.projectiles\b", r"\1.common.entities.projectiles", text)
+        text = text.replace("super::view_vector", "sunrise_gameplay_common::game::view_vector")
+        text = re.sub(r"\b(game|this|self(?:\.0)?)\.native_data_dir\s*\(", r"\1.config_dir().join(", text)
+        text = _rewrite_mouse_buttons(text)
+        text = _rewrite_entity_core_fields(text)
+        write(path, text)
+
+
 def archive(folder: Path, path: Path) -> None:
     with zipfile.ZipFile(path, "x") as package:
         for file in sorted(f for f in folder.rglob("*") if f.is_file()):
@@ -608,6 +825,7 @@ def generate(output: Path, starling_tree: Path | None = None) -> tuple[dict, dic
         rewrite_game_types(staged, mod["native"])
         if starling_tree is not None:
             rewrite_game_fields(staged, mod["native"], starling_tree)
+        rewrite_starling_compat(staged, mod["native"])
         write(staged / "sunrise-mod.toml", sunrise.encode(mod))
         # Include the port note inside the package root.
         note = PORT / "README.md"
