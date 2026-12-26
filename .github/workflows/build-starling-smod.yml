@@ -160,12 +160,14 @@ jobs:
           RUSTFLAGS="-C prefer-dynamic" \
             python3 packaging/android/build_apk.py --abi "${STARLING_ABI}" --library-only --profile fast
           mkdir -p "${GITHUB_WORKSPACE}/out"
+          set -o pipefail
           RUSTFLAGS="-C prefer-dynamic" \
             SUNRISE_UNSTAGED_SOURCE="${PWD}/.unstaged" \
             python3 tools/android_native_sdk.py mods "${GITHUB_WORKSPACE}/out" \
-            "${GITHUB_WORKSPACE}/dist/${SMOD_NAME}" --profile fast --abi "${STARLING_ABI}"
+            "${GITHUB_WORKSPACE}/dist/${SMOD_NAME}" --profile fast --abi "${STARLING_ABI}" \
+            2>&1 | tee /tmp/mod-build.log
 
-      - name: Show generated Zip dependencies on failure
+      - name: Show generated Zip dependencies and emit error annotations on failure
         if: failure()
         run: |
           for manifest in \
@@ -177,6 +179,28 @@ jobs:
             fi
           done
           find starling/native-mods-build -name Cargo.toml -print
+          if [ -f /tmp/mod-build.log ]; then
+            echo "=== Last 120 lines of /tmp/mod-build.log ==="
+            tail -n 120 /tmp/mod-build.log
+            python3 - <<'PY'
+          from pathlib import Path
+          lines = Path("/tmp/mod-build.log").read_text(errors="replace").splitlines()
+          hits = [ln for ln in lines if any(k in ln for k in ("error[", "error:", "E_", "Traceback", "CalledProcessError"))]
+          chosen = (hits[-8:] if hits else lines[-8:])
+          for ln in chosen:
+              msg = ln.replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
+              print(f"::error title=mod-build::{msg}")
+          PY
+          fi
+          if [ -f starling/.android-patch-home/build.log ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          lines = Path("starling/.android-patch-home/build.log").read_text(errors="replace").splitlines()
+          for ln in lines[-4:]:
+              msg = ln.replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
+              print(f"::error title=android-patch::{msg}")
+          PY
+          fi
 
       - name: Upload compiled native-libs artifact
         uses: actions/upload-artifact@v4
