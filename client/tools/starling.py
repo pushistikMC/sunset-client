@@ -412,7 +412,7 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
             "sunrise_gameplay_common::game::GameGameExt3",
             "sunrise_gameplay_common::game::clip_ray::ClipRayGameExt1",
         )
-    )
+    ) + "\n#[allow(unused_imports)] use sunrise_items::items::ItemStack;"
 
     for row in native["module"]:
         target_file = row["file"]
@@ -654,7 +654,7 @@ def _rewrite_entity_core_fields(text: str) -> str:
     #    Only rewrite inside the matching `.filter(|v| ...)`, `.map(|v| ...)`, etc. paren span!
     col_start_re = re.compile(rf"\bentities\.{core_collections}\b")
     chain_method_re = re.compile(
-        r"\.(?:filter|find|any|all|position|map|filter_map|find_map|flat_map|for_each|min_by|min_by_key|max_by|max_by_key|take_while|skip_while|retain|partition|fold)\s*\(\s*\|\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\|"
+        r"\.(?:filter|find|any|all|position|map|filter_map|find_map|flat_map|for_each|min_by|min_by_key|max_by|max_by_key|take_while|skip_while|retain|partition|fold)\s*\(\s*\|\s*(?:\(\s*[^,)]+,\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\)|(?:mut\s+)?([a-z_][a-z0-9_]*))\s*\|"
     )
     def find_matching_paren(s: str, open_idx: int) -> int:
         depth = 0
@@ -721,8 +721,13 @@ def _rewrite_entity_core_fields(text: str) -> str:
                     if bdepth == 0:
                         return i
                     bdepth -= 1
-                elif ch in ";," and pdepth == 0 and bdepth == 0:
-                    return i
+                elif pdepth == 0 and bdepth == 0:
+                    if ch in ";,":
+                        return i
+                    if ch == "|" and i + 1 < n and s[i + 1] == "|":
+                        return i
+                    if ch == "&" and i + 1 < n and s[i + 1] == "&":
+                        return i
             i += 1
         return n
 
@@ -731,7 +736,7 @@ def _rewrite_entity_core_fields(text: str) -> str:
         chain_end = find_chain_end(text, cs.end())
         chain = text[cs.end():chain_end]
         for mm in chain_method_re.finditer(chain):
-            var = mm.group(1)
+            var = mm.group(1) or mm.group(2)
             open_p = cs.end() + chain.find("(", mm.start())
             close_p = find_matching_paren(text, open_p)
             if close_p < 0:
@@ -790,30 +795,34 @@ def _rewrite_entity_core_fields(text: str) -> str:
             body = rewrite_span(body, var)
         text = text[:brace] + body + text[end + 1:]
 
-    # 4) `let (Some(var)|var) = ... entities.<col>...find/get(...);` — apply to rest of enclosing block.
+    # 4) `let (Some(var)|var) = ... entities.<col>...find/get(...);` or `entities.<col>[...]` — apply to rest of enclosing block.
     let_spans = []
-    for lm in let_find_re.finditer(text):
-        var = lm.group(1)
-        semi = text.find(";", lm.end())
-        if semi < 0:
-            continue
-        # Walk backwards to find enclosing '{'
-        depth = 0
-        start = semi + 1
-        k = lm.start()
-        while k >= 0:
-            ch = text[k]
-            if ch == "}":
-                depth += 1
-            elif ch == "{":
-                if depth == 0:
-                    end = find_matching_brace(text, k)
-                    if end > start:
-                        let_spans.append((start, end, var))
-                    break
-                depth -= 1
-            k -= 1
-    for start, end, var in sorted(let_spans, key=lambda x: x[0], reverse=True):
+    let_idx_re = re.compile(
+        rf"\blet\s+(?:Some\(\s*)?(?:mut\s+)?([a-z_][a-z0-9_]*)\s*(?:\)\s*)?=\s*(?:&\s*(?:mut\s+)?)?[^;]*\bentities\.{core_collections}\s*\["
+    )
+    for pat_l in (let_find_re, let_idx_re):
+        for lm in pat_l.finditer(text):
+            var = lm.group(1)
+            semi = text.find(";", lm.end())
+            if semi < 0:
+                continue
+            # Walk backwards to find enclosing '{'
+            depth = 0
+            start = semi + 1
+            k = lm.start()
+            while k >= 0:
+                ch = text[k]
+                if ch == "}":
+                    depth += 1
+                elif ch == "{":
+                    if depth == 0:
+                        end = find_matching_brace(text, k)
+                        if end > start:
+                            let_spans.append((start, end, var))
+                        break
+                    depth -= 1
+                k -= 1
+    for start, end, var in sorted(set(let_spans), key=lambda x: x[0], reverse=True):
         text = text[:start] + rewrite_span(text[start:end], var) + text[end:]
 
     return text
@@ -888,7 +897,10 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text,
         )
         text = text.replace("super::view_vector", "sunrise_gameplay_common::game::view_vector")
+        text = re.sub(r"\bpack\.context\b", "pack.chunk_context", text)
         text = re.sub(r"\b(game|this|self(?:\.0)?)\.native_data_dir\s*\(", r"\1.config_dir().join(", text)
+        if re.search(r"\bInput::(?:Pickup|QuickMove|Swap|Clone|Throw|QuickCraft|PickupAll)\b", text):
+            text = "#[allow(unused_imports)] use sunrise_sim::menu::Input;\n" + text
         text = _rewrite_mouse_buttons(text)
         text = _rewrite_entity_core_fields(text)
         write(path, text)
