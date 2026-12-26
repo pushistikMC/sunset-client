@@ -79,7 +79,7 @@ def apply_starling_manifest(mod: dict, pin: dict) -> dict:
                 if target_type is not None:
                     ty = ty.replace("sunrise_client::game::Game<", f"{r['target'].split('::')[0]}::game::{target_type}<")
                     ty = ty.replace("crate::game::Game<", f"crate::game::{target_type}<")
-                    ty = re.sub(r"\bGame<", f"{target_type}<", ty)
+                    ty = re.sub(r"(?<!::)\bGame<", f"crate::game::{target_type}<", ty)
                 nb["ty"] = ty
                 new_bindings.append(nb)
             r["bindings"] = new_bindings
@@ -265,7 +265,7 @@ def rewrite_game_imports(text: str, game_type: str, *, add_imports: bool = True)
     moved = {
         "Game": f"crate::game::{game_type}",
         "Dim": f"{dim_crate}::game::Dim",
-        "Screen": "crate::game::machines_client::Screen",
+        "Screen": "sunrise_gameplay_common::game::Screen",
     }
     imports: set[str] = set()
 
@@ -334,8 +334,12 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = read(path)
         text = text.replace("sunrise_client::game::Game<", f"sunrise_client_gameplay::game::{ty_name}<")
         text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
-        text = re.sub(r"\bGame<", f"{ty_name}<", text)
-        text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
+        text = re.sub(r"(?<!::)\bGame<", f"crate::game::{ty_name}<", text)
+        text = re.sub(r"(?<![A-Za-z0-9_:])Game::", f"crate::game::{ty_name}::", text)
+        text = text.replace(
+            "super::spear::sunset_combat_collision::",
+            "sunrise_gameplay_common::game::spear::sunset_combat_collision::",
+        )
         text = rewrite_game_imports(text, ty_name, add_imports=False)
         if helper == "src/mixins/hud.rs":
             text = (
@@ -378,6 +382,35 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = text.replace("std::ops::ControlFlow::Break(())", "std::ops::ControlFlow::Break(false)")
         write(particle_add, text)
 
+    # Fix hand_item.rs call to removed sunrise_client::first_person::is_modern_flat_display
+    hand_item_helper = folder / "src/mixins/hand_item.rs"
+    if hand_item_helper.is_file():
+        text = read(hand_item_helper)
+        text = re.sub(
+            r"(?:horizon_client|sunrise_client)::first_person::is_modern_flat_display\([^)]*\)",
+            "false",
+            text,
+        )
+        write(hand_item_helper, text)
+
+    side_game_ext_imports = "\n".join(
+        f"#[allow(unused_imports)] use {path} as _;"
+        for path in (
+            "sunrise_gameplay_common::game::pick_ray::PickRayGameExt1",
+            "sunrise_gameplay_common::game::side_ops::presentation::PresentationSideGameExt",
+            "sunrise_gameplay_common::game::held_items::HeldItemsGameExt1",
+            "sunrise_gameplay_common::game::tables::GameItems",
+            "sunrise_gameplay_common::game::tables::WorldTablesExt",
+            "sunrise_gameplay_common::game::native_hooks::base::BaseGameExt1",
+            "sunrise_gameplay_common::game::native_server::NativeServerGameExt1",
+            "sunrise_gameplay_common::game::game_mode_common::GameModeCommonGameExt1",
+            "sunrise_gameplay_common::game::spear::SpearGameExt1",
+            "sunrise_gameplay_common::game::native_entity_refs_common::NativeEntityRefsCommonGameExt1",
+            "sunrise_gameplay_common::game::native_hooks::mod_settings::ModSettingsGameExt",
+            "sunrise_gameplay_common::game::collision_source::CollisionSourceGameExt1",
+        )
+    )
+
     for row in native["module"]:
         target_file = row["file"]
         if target_file.startswith("crates/sunrise-client-gameplay/"):
@@ -392,7 +425,13 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
         text = re.sub(r"\bGame<", f"{ty_name}<", text)
         text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
+        text = text.replace(
+            "super::spear::sunset_combat_collision::",
+            "sunrise_gameplay_common::game::spear::sunset_combat_collision::",
+        )
         text = rewrite_game_imports(text, ty_name)
+        if ty_name == "ClientGame":
+            text = side_game_ext_imports + "\n" + text
         write(path, text)
 
     # Verify every binding's name and type match the helper parameter list in declaration order.
@@ -470,8 +509,10 @@ def rewrite_game_fields(folder: Path, native: dict, tree: Path) -> None:
 
     cs_text = read(tree / "crates/sunrise-client-gameplay/src/game/client_side.rs")
     cg_text = read(tree / "crates/sunrise-gameplay-common/src/game.rs")
+    es_text = read(tree / "crates/sunrise-gameplay-common/src/game/entities/entity_store.rs")
     client_types = parse_struct_fields(cs_text, r"pub struct ClientState\s*\{(.*?)\n\}")
     common_types = parse_struct_fields(cg_text, r"pub struct CommonGame<[^>]*>\s*\{(.*?)\n\}")
+    entity_types = parse_struct_fields(es_text, r"pub struct EntityStore\s*\{(.*?)\n\}")
 
     field_map: dict[str, str] = {}
     for name, ty in client_types.items():
@@ -483,6 +524,9 @@ def rewrite_game_fields(folder: Path, native: dict, tree: Path) -> None:
         if name in client_types:
             continue
         field_map[name] = f"common.{name}"
+    for name in entity_types:
+        if name not in field_map:
+            field_map[name] = f"common.entities.{name}"
 
     pat = re.compile(r"(?<![.\w])(game|this)\.([a-z_][a-z0-9_]*)\b(?!\s*\()")
 

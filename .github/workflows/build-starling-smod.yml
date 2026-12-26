@@ -192,16 +192,16 @@ jobs:
           for i, ln in enumerate(lines):
               s = ln.strip()
               if s.startswith("error[") or (s.startswith("error:") and "could not compile" not in s and "aborting due to" not in s):
-                  key = re.sub(r"`[^`]+`", "`_`", s)[:160]
+                  key = re.sub(r"'[a-z_]+", "'_", s)[:160]
                   counts[key] += 1
                   if key not in sample:
                       loc = lines[i + 1].strip() if i + 1 < len(lines) and "-->" in lines[i + 1] else ""
                       sample[key] = f"{s} {loc}".strip()
           summary = [ln for ln in lines if "could not compile" in ln]
-          for ln in summary[-2:]:
+          for ln in summary[-3:]:
               msg = ln.replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
               print(f"::error title=summary::{msg}")
-          for key, cnt in counts.most_common(8):
+          for key, cnt in counts.most_common(10):
               msg = f"({cnt}x) {sample[key]}".replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
               print(f"::error title=top-error::{msg}")
           if not counts and not summary:
