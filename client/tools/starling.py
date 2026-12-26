@@ -426,8 +426,8 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = read(path)
         text = text.replace("sunrise_client::game::Game<", f"sunrise_client_gameplay::game::{ty_name}<")
         text = text.replace("crate::game::Game<", f"crate::game::{ty_name}<")
-        text = re.sub(r"\bGame<", f"{ty_name}<", text)
-        text = re.sub(r"(?<![A-Za-z0-9_])Game::", f"{ty_name}::", text)
+        text = re.sub(r"(?<!::)\bGame<", f"crate::game::{ty_name}<", text)
+        text = re.sub(r"(?<![A-Za-z0-9_:])Game::", f"crate::game::{ty_name}::", text)
         text = text.replace(
             "super::spear::sunset_combat_collision::",
             "sunrise_gameplay_common::game::spear::sunset_combat_collision::",
@@ -569,7 +569,17 @@ def rewrite_game_fields(folder: Path, native: dict, tree: Path) -> None:
                 return f"{recv}.{mapped}"
 
             out_lines.append(pat.sub(repl, code_part) + comment_part)
-        return "".join(out_lines)
+        joined = "".join(out_lines)
+        ml_pat = re.compile(r"(?<![.\w])(game|this)(\s*\n\s*)\.([a-z_][a-z0-9_]*)\b(?!\s*\()")
+
+        def ml_repl(m: re.Match[str]) -> str:
+            recv, ws, fld = m.group(1), m.group(2), m.group(3)
+            mapped = field_map.get(fld)
+            if mapped is None:
+                return m.group(0)
+            return f"{recv}{ws}.{mapped}"
+
+        return ml_pat.sub(ml_repl, joined)
 
     client_files: set[str] = set()
     for row in native["mixin"]:
@@ -640,21 +650,98 @@ def _rewrite_entity_core_fields(text: str) -> str:
             i += 1
         return -1
 
-    # 1) Closure parameters inside entities.<col> chains on the same line/statement.
-    out_lines = []
-    for line in text.splitlines(keepends=True):
-        if line.lstrip().startswith("//"):
-            out_lines.append(line)
-            continue
-        for cm in closure_re.finditer(line):
-            frag = cm.group(0)
-            for pm in closure_param_re.finditer(frag):
-                var = pm.group(1)
-                start = cm.start() + pm.end()
-                tail = line[start:]
-                line = line[:start] + rewrite_span(tail, var)
-        out_lines.append(line)
-    text = "".join(out_lines)
+    # 1) Closure parameters inside entities.<col> chains (including multiline chains).
+    #    Only rewrite inside the matching `.filter(|v| ...)`, `.map(|v| ...)`, etc. paren span!
+    col_start_re = re.compile(rf"\bentities\.{core_collections}\b")
+    chain_method_re = re.compile(
+        r"\.(?:filter|find|any|all|position|map|filter_map|find_map|flat_map|for_each|min_by|min_by_key|max_by|max_by_key|take_while|skip_while|retain|partition|fold)\s*\(\s*\|\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\|"
+    )
+    def find_matching_paren(s: str, open_idx: int) -> int:
+        depth = 0
+        i = open_idx
+        n = len(s)
+        in_str = False
+        while i < n:
+            ch = s[i]
+            if in_str:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == "/" and i + 1 < n and s[i + 1] == "/":
+                    nl = s.find("\n", i)
+                    i = n if nl < 0 else nl + 1
+                    continue
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        return i
+            i += 1
+        return -1
+
+    def find_chain_end(s: str, start: int) -> int:
+        """Advance through a chained method expression like `.iter().filter(...).map(...)`."""
+        i = start
+        n = len(s)
+        pdepth = 0
+        bdepth = 0
+        in_str = False
+        while i < n:
+            ch = s[i]
+            if in_str:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == "/" and i + 1 < n and s[i + 1] == "/":
+                    nl = s.find("\n", i)
+                    i = n if nl < 0 else nl + 1
+                    continue
+                elif ch == "(":
+                    pdepth += 1
+                elif ch == ")":
+                    if pdepth == 0:
+                        return i
+                    pdepth -= 1
+                elif ch == "{":
+                    if pdepth == 0 and bdepth == 0:
+                        return i
+                    bdepth += 1
+                elif ch == "}":
+                    if bdepth == 0:
+                        return i
+                    bdepth -= 1
+                elif ch in ";," and pdepth == 0 and bdepth == 0:
+                    return i
+            i += 1
+        return n
+
+    closure_spans = []
+    for cs in col_start_re.finditer(text):
+        chain_end = find_chain_end(text, cs.end())
+        chain = text[cs.end():chain_end]
+        for mm in chain_method_re.finditer(chain):
+            var = mm.group(1)
+            open_p = cs.end() + chain.find("(", mm.start())
+            close_p = find_matching_paren(text, open_p)
+            if close_p < 0:
+                continue
+            body_start = cs.end() + mm.end()
+            # Avoid rewriting nested unrelated closures: only rewrite up to close_p
+            closure_spans.append((body_start, close_p, var))
+    # Deduplicate and apply innermost/rightmost first
+    for body_start, close_p, var in sorted(set(closure_spans), key=lambda x: x[0], reverse=True):
+        text = text[:body_start] + rewrite_span(text[body_start:close_p], var) + text[close_p:]
 
     # 2) `for var in ... entities.<col> { ... }`
     # Collect spans first so we don't shift indices during iteration.
@@ -790,8 +877,16 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
         if not path.is_file():
             continue
         text = read(path)
-        text = re.sub(r"\b(game|this)\.common\.creatures\.projectiles\b", r"\1.common.entities.projectiles", text)
-        text = re.sub(r"\b(game|this)\.creatures\.projectiles\b", r"\1.common.entities.projectiles", text)
+        text = re.sub(
+            r"\b(game|this)(\s*)\.common(\s*)\.creatures(\s*)\.projectiles\b",
+            r"\1.common.entities.projectiles",
+            text,
+        )
+        text = re.sub(
+            r"\b(game|this)(\s*)\.creatures(\s*)\.projectiles\b",
+            r"\1.common.entities.projectiles",
+            text,
+        )
         text = text.replace("super::view_vector", "sunrise_gameplay_common::game::view_vector")
         text = re.sub(r"\b(game|this|self(?:\.0)?)\.native_data_dir\s*\(", r"\1.config_dir().join(", text)
         text = _rewrite_mouse_buttons(text)
