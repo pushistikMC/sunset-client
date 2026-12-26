@@ -452,6 +452,92 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         raise ValueError(f"Mismatched mixin bindings vs helper signatures: {bad_bindings[:10]}")
 
 
+def rewrite_game_fields(folder: Path, native: dict, tree: Path) -> None:
+    """Rewrite direct game.<field> / this.<field> accesses for Starling v0.9.3's split ClientGame { common, client }."""
+    def parse_struct_fields(text: str, header_pat: str) -> dict[str, str]:
+        m = re.search(header_pat, text, re.S)
+        if not m:
+            raise ValueError(f"Could not locate struct matching {header_pat}")
+        out: dict[str, str] = {}
+        for line in m.group(1).splitlines():
+            s = line.strip()
+            if s.startswith("//") or s.startswith("#[") or not s:
+                continue
+            mf = re.match(r"(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*(.+?)(?:,\s*)?$", s)
+            if mf:
+                out[mf.group(1)] = mf.group(2).strip().rstrip(",")
+        return out
+
+    cs_text = read(tree / "crates/sunrise-client-gameplay/src/game/client_side.rs")
+    cg_text = read(tree / "crates/sunrise-gameplay-common/src/game.rs")
+    client_types = parse_struct_fields(cs_text, r"pub struct ClientState\s*\{(.*?)\n\}")
+    common_types = parse_struct_fields(cg_text, r"pub struct CommonGame<[^>]*>\s*\{(.*?)\n\}")
+
+    field_map: dict[str, str] = {}
+    for name, ty in client_types.items():
+        if name in common_types:
+            continue
+        suffix = ".0" if ("ClientOnly<" in ty or "ClientShared<" in ty) else ""
+        field_map[name] = f"client.{name}{suffix}"
+    for name in common_types:
+        if name in client_types:
+            continue
+        field_map[name] = f"common.{name}"
+
+    pat = re.compile(r"(?<![.\w])(game|this)\.([a-z_][a-z0-9_]*)\b(?!\s*\()")
+
+    def rewrite_code(text: str) -> str:
+        out_lines = []
+        for line in text.splitlines(keepends=True):
+            if line.lstrip().startswith("//"):
+                out_lines.append(line)
+                continue
+            # Preserve inline // comments untouched
+            comment_idx = -1
+            in_str = False
+            i = 0
+            while i < len(line):
+                ch = line[i]
+                if in_str:
+                    if ch == "\\":
+                        i += 2
+                        continue
+                    if ch == '"':
+                        in_str = False
+                else:
+                    if ch == '"':
+                        in_str = True
+                    elif ch == "/" and i + 1 < len(line) and line[i + 1] == "/":
+                        comment_idx = i
+                        break
+                i += 1
+            code_part = line if comment_idx < 0 else line[:comment_idx]
+            comment_part = "" if comment_idx < 0 else line[comment_idx:]
+
+            def repl(m: re.Match[str]) -> str:
+                recv, fld = m.group(1), m.group(2)
+                mapped = field_map.get(fld)
+                if mapped is None:
+                    return m.group(0)
+                return f"{recv}.{mapped}"
+
+            out_lines.append(pat.sub(repl, code_part) + comment_part)
+        return "".join(out_lines)
+
+    client_files: set[str] = set()
+    for row in native["mixin"]:
+        if row["target"].startswith("sunrise_client_gameplay::"):
+            client_files.add(row["helper"])
+    for row in native["module"]:
+        if row["file"].startswith("crates/sunrise-client-gameplay/"):
+            client_files.add(row["source"])
+
+    for rel in sorted(client_files):
+        path = folder / rel
+        if path.is_file():
+            write(path, rewrite_code(read(path)))
+
+
 def archive(folder: Path, path: Path) -> None:
     with zipfile.ZipFile(path, "x") as package:
         for file in sorted(f for f in folder.rglob("*") if f.is_file()):
@@ -476,6 +562,8 @@ def generate(output: Path, starling_tree: Path | None = None) -> tuple[dict, dic
             check_starling_checkout(starling_tree, pin, mod["native"])
         prune_unused_sources(staged, mod["native"])
         rewrite_game_types(staged, mod["native"])
+        if starling_tree is not None:
+            rewrite_game_fields(staged, mod["native"], starling_tree)
         write(staged / "sunrise-mod.toml", sunrise.encode(mod))
         # Include the port note inside the package root.
         note = PORT / "README.md"

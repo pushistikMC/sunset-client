@@ -183,13 +183,31 @@ jobs:
             echo "=== Last 120 lines of /tmp/mod-build.log ==="
             tail -n 120 /tmp/mod-build.log
             python3 - <<'PY'
+          from collections import Counter
           from pathlib import Path
+          import re
           lines = Path("/tmp/mod-build.log").read_text(errors="replace").splitlines()
-          hits = [ln for ln in lines if any(k in ln for k in ("error[", "error:", "E_", "Traceback", "CalledProcessError"))]
-          chosen = (hits[-8:] if hits else lines[-8:])
-          for ln in chosen:
+          counts = Counter()
+          sample = {}
+          for i, ln in enumerate(lines):
+              s = ln.strip()
+              if s.startswith("error[") or (s.startswith("error:") and "could not compile" not in s and "aborting due to" not in s):
+                  key = re.sub(r"`[^`]+`", "`_`", s)[:160]
+                  counts[key] += 1
+                  if key not in sample:
+                      loc = lines[i + 1].strip() if i + 1 < len(lines) and "-->" in lines[i + 1] else ""
+                      sample[key] = f"{s} {loc}".strip()
+          summary = [ln for ln in lines if "could not compile" in ln]
+          for ln in summary[-2:]:
               msg = ln.replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
-              print(f"::error title=mod-build::{msg}")
+              print(f"::error title=summary::{msg}")
+          for key, cnt in counts.most_common(8):
+              msg = f"({cnt}x) {sample[key]}".replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
+              print(f"::error title=top-error::{msg}")
+          if not counts and not summary:
+              for ln in lines[-6:]:
+                  msg = ln.replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
+                  print(f"::error title=mod-build::{msg}")
           PY
           fi
           if [ -f starling/.android-patch-home/build.log ]; then
