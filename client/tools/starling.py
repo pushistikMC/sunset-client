@@ -936,10 +936,11 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
         text = re.sub(r"\bcommon\.ui\.hide_gui\b", "client.chat_ui.hide_gui", text)
         text = re.sub(r"\bpack\.context\b", "pack.chunk_context", text)
         text = re.sub(r"\b(game|this|self(?:\.0)?)\.native_data_dir\s*\(", r"\1.config_dir().join(", text)
-        if re.search(r"\bInput::(?:Pickup|QuickMove|Swap|Clone|Throw|QuickCraft|PickupAll)\b", text):
-            text = "#[allow(unused_imports)] use sunrise_sim::menu::Input;\n" + text
-        if re.search(r"(?<![A-Za-z0-9_:])ItemStack\b", text) and not re.search(r"\buse\b[^;]*\bItemStack\b", text):
-            text = "#[allow(unused_imports)] use sunrise_items::items::ItemStack;\n" + text
+        if rel.startswith("src/game/"):
+            if re.search(r"\bInput::(?:Pickup|QuickMove|Swap|Clone|Throw|QuickCraft|PickupAll)\b", text):
+                text = "#[allow(unused_imports)] use sunrise_sim::menu::Input;\n" + text
+            if re.search(r"(?<![A-Za-z0-9_:])ItemStack\b", text) and not re.search(r"\buse\b[^;]*\bItemStack\b", text):
+                text = "#[allow(unused_imports)] use sunrise_items::items::ItemStack;\n" + text
         text = _rewrite_mouse_buttons(text)
         text = _rewrite_entity_core_fields(text)
         write(path, text)
