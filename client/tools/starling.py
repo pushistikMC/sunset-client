@@ -412,7 +412,7 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
             "sunrise_gameplay_common::game::GameGameExt3",
             "sunrise_gameplay_common::game::clip_ray::ClipRayGameExt1",
         )
-    ) + "\n#[allow(unused_imports)] use sunrise_items::items::ItemStack;"
+    )
 
     for row in native["module"]:
         target_file = row["file"]
@@ -604,7 +604,7 @@ def _rewrite_entity_core_fields(text: str) -> str:
         r"(?:Mob|Projectile|ItemEntity|Minecart|Boat|Rocket|PrimedTnt|ThrownTrident|Painting|ItemFrame|ArmorStand)"
     )
     for_re = re.compile(
-        rf"\bfor\s+(?:mut\s+|&\s*(?:mut\s+)?)?([a-z_][a-z0-9_]*)\s+in\b[^{{]*\bentities\.{core_collections}\b"
+        rf"\bfor\s+(?:\(\s*[^,)]+,\s*(?:mut\s+|&\s*(?:mut\s+)?)?([a-z_][a-z0-9_]*)\s*\)|(?:mut\s+|&\s*(?:mut\s+)?)?([a-z_][a-z0-9_]*))\s+in\b[^{{]*\bentities\.{core_collections}\b"
     )
     fn_param_re = re.compile(
         rf"\b([a-z_][a-z0-9_]*)\s*:\s*(?:&\s*(?:'[a-z_]+\s+)?(?:mut\s+)?)?(?:[a-zA-Z0-9_]+::)*{core_types}\b"
@@ -748,11 +748,10 @@ def _rewrite_entity_core_fields(text: str) -> str:
     for body_start, close_p, var in sorted(set(closure_spans), key=lambda x: x[0], reverse=True):
         text = text[:body_start] + rewrite_span(text[body_start:close_p], var) + text[close_p:]
 
-    # 2) `for var in ... entities.<col> { ... }`
-    # Collect spans first so we don't shift indices during iteration.
+    # 2) `for var in ... entities.<col> { ... }` (including `for (i, var) in ...`)
     for_spans = []
     for fm in for_re.finditer(text):
-        var = fm.group(1)
+        var = fm.group(1) or fm.group(2)
         brace = text.find("{", fm.end())
         if brace < 0:
             continue
@@ -782,8 +781,9 @@ def _rewrite_entity_core_fields(text: str) -> str:
         brace = text.find("{", i)
         if brace < 0:
             continue
-        semi = text.find(";", i)
-        if 0 <= semi < brace:
+        # Ignore semicolons inside return-type arrays like `[f64; 3]`.
+        header_gap = re.sub(r"\[[^\]]*\]", "", text[i:brace])
+        if ";" in header_gap:
             continue
         end = find_matching_brace(text, brace)
         if end < 0:
@@ -795,7 +795,25 @@ def _rewrite_entity_core_fields(text: str) -> str:
             body = rewrite_span(body, var)
         text = text[:brace] + body + text[end + 1:]
 
-    # 4) `let (Some(var)|var) = ... entities.<col>...find/get(...);` or `entities.<col>[...]` — apply to rest of enclosing block.
+    # 3b) Typed closure parameters like `|mob: &sunrise_client::mobs::Mob| { ... }`.
+    typed_closure_re = re.compile(r"\|([^|\n]*:" + r"[^|\n]*" + core_types + r"[^|\n]*)\|\s*\{")
+    tc_spans = []
+    for cm in typed_closure_re.finditer(text):
+        vars_found = [pm.group(1) for pm in fn_param_re.finditer(cm.group(1)) if pm.group(1) != "self"]
+        if not vars_found:
+            continue
+        brace = cm.end() - 1
+        end = find_matching_brace(text, brace)
+        if end < 0:
+            continue
+        tc_spans.append((brace, end, vars_found))
+    for brace, end, vars_found in sorted(tc_spans, key=lambda x: x[0], reverse=True):
+        body = text[brace:end + 1]
+        for var in vars_found:
+            body = rewrite_span(body, var)
+        text = text[:brace] + body + text[end + 1:]
+
+    # 4) `let (Some(var)|var) = ... entities.<col>...find/get(...);` or `entities.<col>[...]`
     let_spans = []
     let_idx_re = re.compile(
         rf"\blet\s+(?:Some\(\s*)?(?:mut\s+)?([a-z_][a-z0-9_]*)\s*(?:\)\s*)?=\s*(?:&\s*(?:mut\s+)?)?[^;]*\bentities\.{core_collections}\s*\["
@@ -806,7 +824,6 @@ def _rewrite_entity_core_fields(text: str) -> str:
             semi = text.find(";", lm.end())
             if semi < 0:
                 continue
-            # Walk backwards to find enclosing '{'
             depth = 0
             start = semi + 1
             k = lm.start()
@@ -824,6 +841,25 @@ def _rewrite_entity_core_fields(text: str) -> str:
                 k -= 1
     for start, end, var in sorted(set(let_spans), key=lambda x: x[0], reverse=True):
         text = text[:start] + rewrite_span(text[start:end], var) + text[end:]
+
+    # 4b) `if let Some(var) = ... entities.<col>...find(...) { ... }` / `&& let Some(var) = ... { ... }`
+    iflet_re = re.compile(
+        rf"\blet\s+Some\(\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\)\s*=\s*[^{{;]*\bentities\.{core_collections}\b[^{{;]*\.(?:find|get)\s*\("
+    )
+    iflet_spans = []
+    for lm in iflet_re.finditer(text):
+        var = lm.group(1)
+        brace = text.find("{", lm.end())
+        if brace < 0:
+            continue
+        if ";" in text[lm.end():brace]:
+            continue
+        end = find_matching_brace(text, brace)
+        if end < 0:
+            continue
+        iflet_spans.append((brace, end, var))
+    for brace, end, var in sorted(set(iflet_spans), key=lambda x: x[0], reverse=True):
+        text = text[:brace] + rewrite_span(text[brace:end + 1], var) + text[end + 1:]
 
     return text
 
@@ -897,10 +933,13 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text,
         )
         text = text.replace("super::view_vector", "sunrise_gameplay_common::game::view_vector")
+        text = re.sub(r"\bcommon\.ui\.hide_gui\b", "client.chat_ui.hide_gui", text)
         text = re.sub(r"\bpack\.context\b", "pack.chunk_context", text)
         text = re.sub(r"\b(game|this|self(?:\.0)?)\.native_data_dir\s*\(", r"\1.config_dir().join(", text)
         if re.search(r"\bInput::(?:Pickup|QuickMove|Swap|Clone|Throw|QuickCraft|PickupAll)\b", text):
             text = "#[allow(unused_imports)] use sunrise_sim::menu::Input;\n" + text
+        if re.search(r"(?<![A-Za-z0-9_:])ItemStack\b", text) and not re.search(r"\buse\b[^;]*\bItemStack\b", text):
+            text = "#[allow(unused_imports)] use sunrise_items::items::ItemStack;\n" + text
         text = _rewrite_mouse_buttons(text)
         text = _rewrite_entity_core_fields(text)
         write(path, text)
