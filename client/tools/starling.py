@@ -935,7 +935,14 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             r"\1.common.entities.projectiles",
             text,
         )
-        text = text.replace("super::view_vector", "sunrise_gameplay_common::game::view_vector")
+        for moved in ("view_vector", "ray_box", "minecarts", "Hit", "execution_role", "interact_location"):
+            text = re.sub(
+                rf"\bsuper::{moved}\b",
+                f"sunrise_gameplay_common::game::{moved}",
+                text,
+            )
+        text = re.sub(r"\b(game|this)\.attack_clicks\.count\(\)", r"\1.remote_attack_clicks_queued()", text)
+        text = re.sub(r"\b(game|this)\.attack_clicks\.clear\(\)\s*;", r"{ let _ = &\1; }", text)
         text = re.sub(r"\b(game|this)\.anchor_works\s*\(\s*\)", r"\1.dimension_type().respawn_anchor_works", text)
         text = re.sub(r"\bcommon\.ui\.hide_gui\b", "client.chat_ui.hide_gui", text)
         text = re.sub(r"\bpack\.context\b", "pack.chunk_context", text)
