@@ -7,10 +7,10 @@ diff --git a/tools/android_native_sdk.py b/tools/android_native_sdk.py
                  if not re.fullmatch(r"\s*pub use ::sunrise_\w+(::\w+)*_tests;\s*", line)]
 -        lib.write_bytes(game_calls("".join(kept)).encode("utf-8"))
 +        patched_source = game_calls("".join(kept))
-+        if name == "sunrise_patched_client_lib" and "crate::raw_payloads" in patched_source:
-+            patched_source += "\npub use crate::sunrise_client_lib::raw_payloads;\n"
-+        if name == "sunrise_patched_client_render" and "crate::blocks" in patched_source:
-+            patched_source += "\npub use sunrise_client_render::blocks;\n"
++        if name == "sunrise_patched_client_lib" and "raw_payloads" in patched_source and "pub use sunrise_sim::raw_payloads;" not in patched_source:
++            patched_source += "\npub use sunrise_sim::raw_payloads;\n"
++        if name == "sunrise_patched_client_render" and "blocks" in patched_source and "pub use sunrise_items::blocks;" not in patched_source:
++            patched_source += "\npub use sunrise_items::blocks;\n"
 +        lib.write_bytes(patched_source.encode("utf-8"))
          text = "".join(f.read_text(encoding="utf-8") for f in (dest / "src").rglob("*.rs"))
          package_name = f"smod-{set_id}-patched-{name}"
