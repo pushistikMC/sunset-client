@@ -936,6 +936,7 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text,
         )
         text = text.replace("super::view_vector", "sunrise_gameplay_common::game::view_vector")
+        text = re.sub(r"\b(game|this)\.anchor_works\s*\(\s*\)", r"\1.dimension_type().respawn_anchor_works", text)
         text = re.sub(r"\bcommon\.ui\.hide_gui\b", "client.chat_ui.hide_gui", text)
         text = re.sub(r"\bpack\.context\b", "pack.chunk_context", text)
         text = re.sub(r"\b(game|this|self(?:\.0)?)\.native_data_dir\s*\(", r"\1.config_dir().join(", text)
