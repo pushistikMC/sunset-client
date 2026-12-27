@@ -598,10 +598,10 @@ def rewrite_game_fields(folder: Path, native: dict, tree: Path) -> None:
 def _rewrite_entity_core_fields(text: str) -> str:
     """Rewrite direct .id/.position/.velocity accesses to .core.* for Starling v0.9.3 EntityCore structs."""
     core_collections = (
-        r"(?:mobs|projectiles|dropped|carts|boats|rockets|tnts|tridents|paintings|item_frames|armor_stands)"
+        r"(?:mobs|projectiles|dropped|carts|boats|rockets|tnts|tridents|paintings|item_frames|armor_stands|orbs)"
     )
     core_types = (
-        r"(?:Mob|Projectile|ItemEntity|Minecart|Boat|Rocket|PrimedTnt|ThrownTrident|Painting|ItemFrame|ArmorStand)"
+        r"(?:Mob|Projectile|ItemEntity|Minecart|Boat|Rocket|PrimedTnt|ThrownTrident|Painting|ItemFrame|ArmorStand|ExperienceOrb)"
     )
     for_re = re.compile(
         rf"\bfor\s+(?:\(\s*[^,)]+,\s*(?:mut\s+|&\s*(?:mut\s+)?)?([a-z_][a-z0-9_]*)\s*\)|(?:mut\s+|&\s*(?:mut\s+)?)?([a-z_][a-z0-9_]*))\s+in\b[^{{]*\bentities\.{core_collections}\b"
@@ -654,7 +654,7 @@ def _rewrite_entity_core_fields(text: str) -> str:
     #    Only rewrite inside the matching `.filter(|v| ...)`, `.map(|v| ...)`, etc. paren span!
     col_start_re = re.compile(rf"\bentities\.{core_collections}\b")
     chain_method_re = re.compile(
-        r"\.(?:filter|find|any|all|position|map|filter_map|find_map|flat_map|for_each|min_by|min_by_key|max_by|max_by_key|take_while|skip_while|retain|partition|fold)\s*\(\s*\|\s*(?:\(\s*[^,)]+,\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\)|(?:mut\s+)?([a-z_][a-z0-9_]*))\s*\|"
+        r"\.(?:filter|find|any|all|position|map|filter_map|find_map|flat_map|for_each|min_by|min_by_key|max_by|max_by_key|take_while|skip_while|retain|partition|fold|is_some_and|and_then|or_else|inspect|unwrap_or_else)\s*\(\s*\|\s*(?:\(\s*[^,)]+,\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\)|(?:mut\s+)?([a-z_][a-z0-9_]*))\s*\|"
     )
     def find_matching_paren(s: str, open_idx: int) -> int:
         depth = 0
@@ -711,6 +711,9 @@ def _rewrite_entity_core_fields(text: str) -> str:
                     pdepth += 1
                 elif ch == ")":
                     if pdepth == 0:
+                        if re.match(r"\s*\.(?:filter|map|is_some_and|and_then|find|or_else|inspect)\b", s[i + 1:]):
+                            i += 1
+                            continue
                         return i
                     pdepth -= 1
                 elif ch == "{":
