@@ -1202,6 +1202,85 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                 "thrower(game, &s).filter(|by| util::player_enemy(game, by)).map(|by| by.id)",
                 "thrower(game, &s).filter(|by| util::player_enemy(game, by)).map(|by| by.core.id)",
             )
+            text = text.replace("s.core.id == c.core.id", "s.id == c.core.id")
+        elif rel == "src/game/explosive_damage.rs":
+            text = text.replace(
+                "let armored = damage_reduction::after_armor(&mut defenses, damage).ok()?;\n"
+                "    let result = damage_reduction::after_magic(&mut defenses, armored).ok()?;\n"
+                "    (result.damage.is_finite() && result.damage >= 0.0).then_some(f64::from(result.damage))",
+                "let mut container = sunrise_world::living_damage::DamageContainer::new(damage);\n"
+                "    let armored = damage_reduction::after_armor(&mut defenses, damage).ok()?;\n"
+                "    let result = damage_reduction::after_magic(&mut defenses, &mut container, armored).ok()?;\n"
+                "    (result.is_finite() && result >= 0.0).then_some(f64::from(result))",
+            )
+        elif rel == "src/game/combat.rs":
+            text = text.replace(
+                "super::sunset_antibot::token(target.id)",
+                "super::sunset_antibot::token(target.core.id)",
+            )
+        elif rel == "src/game/hud_bars.rs":
+            text = text.replace(
+                "game.draw_item_model(batch, stack, x, y)",
+                "game.draw_item_model(batch, stack, x, y, 0)",
+            )
+            text = text.replace(
+                "for &(id, rect) in &game.pvp.boxes {\n"
+                "        if let Some(&(_, name)) = WIDGETS.iter().find(|x| x.0 == id) {\n"
+                "            place(name, rect, w, h);\n"
+                "        }\n"
+                "    }",
+                "let _ = (game, w, h);",
+            )
+            text = text.replace(
+                "let Some(&(_, [_, _, bw, bh])) = game.pvp.boxes.iter().find(|b| b.0 == id) else {\n"
+                "        return;\n"
+                "    };",
+                "let _ = (game, id, x, y);\n    return;",
+            )
+        elif rel == "src/game/runtime_draw.rs":
+            text = text.replace(
+                "self.game.draw_item_model(self.batch, stack, x, y)",
+                "self.game.draw_item_model(self.batch, stack, x, y, 0)",
+            )
+            text = text.replace(
+                "game.draw_item_model(batch, &stack, x, y)",
+                "game.draw_item_model(batch, &stack, x, y, 0)",
+            )
+        elif rel == "src/game/debug.rs":
+            text = text.replace('Sc::HudEditor => "HUD widget editor",\n', "")
+        if rel == "src/game/extras.rs":
+            text = text.replace("game.client.settings.extras.sort = true;", "")
+            text = text.replace("sunrise_client::creative::Creative::order_of(&order, s).unwrap_or(LAST)", "{ let _ = &order; LAST }")
+        if rel == "src/game/render.rs":
+            text = text.replace("r.fullbright = game.client.settings.extras.fullbright;", "// fullbright removed in Starling v0.9.3")
+        elif rel == "src/game/runtime_tick.rs":
+            text = text.replace("game.client.settings.extras.fullbright", "false")
+            text = text.replace("r.fullbright = fullbright;", "let _ = fullbright;")
+        elif rel == "src/game/server_scan.rs":
+            text = text.replace("buf::{Reader, Writer},", "buf::Reader,")
+            text = "use sunrise_core::vanilla_bytes::Writer;\n" + text
+        if rel == "src/game/vanish.rs":
+            text = text.replace(
+                "use sunrise_protocol::buf::{Reader, Writer};",
+                "use sunrise_protocol::buf::Reader;\nuse sunrise_core::vanilla_bytes::Writer;",
+            )
+        text = re.sub(r"(mobs\[[^\]]+\])\.id\b", r"\1.core.id", text)
+        text = text.replace("crate::game::raw_backlog::Received", "crate::game::client_side::raw_backlog::Received")
+        text = text.replace("Event::Reconfiguring |", "Event::Reconfiguring(_) |")
+        text = text.replace(
+            "Event::Disconnected { reason, key, from_server } =>",
+            "Event::Disconnected { reason, key, from_server, .. } =>",
+        )
+        text = text.replace("use super::crate::game::ClientGame;", "use crate::game::ClientGame;")
+        text = text.replace("use crate::game::Hit;", "use sunrise_gameplay_common::game::Hit;")
+        text = text.replace("super::sunrise_gameplay_common::game::Hit", "sunrise_gameplay_common::game::Hit")
+        text = text.replace("use super::minecarts::CartKind;", "use sunrise_gameplay_common::game::minecarts::CartKind;")
+        text = text.replace("crate::game::collision_source::Mover::Player", "sunrise_gameplay_common::game::collision_source::Mover::Player")
+        text = re.sub(
+            r"sunrise_client::logging::write_only\(log::Level::Info,\s*&format!\(([^)]*)\)\);",
+            r'log::info!("{}", format!(\1));',
+            text,
+        )
         text = text.replace("super::BlockEntity::", "sunrise_level::chunk::block_entity::BlockEntity::")
         if "crate::game::sunset_combat_collision::clip(" in text:
             text = text.replace(
