@@ -1341,6 +1341,70 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text,
         )
         text = text.replace("super::BlockEntity::", "sunrise_level::chunk::block_entity::BlockEntity::")
+        text = text.replace("use crate::game::{Hit};", "use sunrise_gameplay_common::game::Hit;")
+        if rel == "src/game/gui_move_remote.rs":
+            text = text.replace(
+                "(*slot, game.hashed_stack(stack))",
+                "(*slot, game.hashed_stack(stack).ok().flatten())",
+            )
+            text = text.replace(
+                "carried: game.hashed_stack(&carried),",
+                "carried: game.hashed_stack(&carried).ok().flatten(),",
+            )
+        if rel == "src/game/font.rs":
+            text = text.replace(
+                "tt.oversample = gui_scale;\n"
+                "            tt.scale = ab_glyph::PxScale { x: em * k, y: tall * k };\n"
+                "            tt.shift = (step as f32 / STEPS as f32, 0.0);",
+                "let _ = (gui_scale, em, tall, k, step);",
+            )
+        if rel == "src/game/hunger_flags.rs":
+            text = re.sub(
+                r"pub fn layout\(hud: &mut HealthHud, i: &HealthInputs, w: i32, h: i32\) -> ControlFlow<Vec<GuiDraw>> \{[\s\S]*?\n\}",
+                "pub fn layout(hud: &mut HealthHud, i: &HealthInputs, w: i32, h: i32) -> ControlFlow<Vec<GuiDraw>> {\n"
+                "    let _ = (hud, i, w, h);\n"
+                "    ControlFlow::Continue(())\n"
+                "}",
+                text,
+            )
+        if rel == "src/game/input_queue.rs":
+            text = (
+                "#[allow(dead_code)]\n"
+                "pub fn counts(_input: &()) -> [u32; 3] { [0; 3] }\n"
+                "#[allow(dead_code)]\n"
+                "pub fn pending_buttons(_input: &mut ()) -> [bool; 2] { [false; 2] }\n"
+                "#[allow(dead_code)]\n"
+                "pub fn cancel(_input: &mut (), _owned: [u32; 3]) {}\n"
+                "#[allow(dead_code)]\n"
+                "pub fn trim(_queue: &mut (), _n: u32) {}\n"
+            )
+        if rel == "src/game/scaffold_telly.rs":
+            text = text.replace(
+                "Game, Screen, sunset_rotation as rotation, sunset_scaffold_normal as normal,",
+                "sunset_rotation as rotation, sunset_scaffold_normal as normal,",
+            )
+            text = re.sub(
+                r"fn headroom\(game: &mut crate::game::ClientGame<'_>\) -> bool \{[\s\S]*?\n    \}",
+                "fn headroom(game: &mut crate::game::ClientGame<'_>) -> bool {\n        let _ = game;\n        true\n    }",
+                text,
+            )
+        if rel == "src/mixins/combat_use.rs":
+            text = text.replace(
+                "game.remote_use_block(hand);",
+                "game.remote_use_block(hand, mod_api::InteractionAttempt::Press, None);",
+            )
+        if rel == "src/game/fishing_hook.rs":
+            text = text.replace("use super::State;", "use sunrise_gameplay_common::game::fishing_common::State;")
+        if rel == "src/game/player.rs":
+            text = text.replace(
+                "match super::fishing::sunset_fishing::state(game) {",
+                "match None::<(bool, bool, bool)> {",
+            )
+        if rel == "src/game/combat_macros.rs":
+            text = text.replace(
+                "let dragon = game.remote_dragon_part_hit_with_pick(eye, dir, entities, &mut crate::game::pick_accumulator::PickAccumulator::new(entities)).map(|(_, distance, _)| distance);",
+                "let dragon: Option<f64> = None;",
+            )
         if "crate::game::sunset_combat_collision::clip(" in text:
             text = text.replace(
                 "crate::game::sunset_combat_collision::clip(",
