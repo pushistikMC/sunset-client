@@ -976,6 +976,20 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text,
         )
         text = re.sub(r"\b(game|this)\.anchor_works\s*\(\s*\)", r"\1.dimension_type().respawn_anchor_works", text)
+        text = re.sub(r"\b(game|this)\.forced_hit\b", r"\1.client.client_pick.test_forced_hit", text)
+        text = text.replace("crate::game::Fluid", "sunrise_items::blocks::Fluid")
+        text = re.sub(
+            r"let\s+place\s*=\s*game\.client\.settings\.extras\.pvp\.layout\.get_mut\(id\);\s*if\s+place\.at\s*!=\s*Some\(at\)\s*\{\s*place\.at\s*=\s*Some\(at\);\s*WIDGET_MOVED\.store\(true,\s*Relaxed\);\s*\}",
+            "let _ = (at, id);",
+            text,
+        )
+        text = re.sub(
+            r"game\.client\.settings\.extras\.pvp\.layout\.get_mut\(id\)\.at\s*=\s*None;",
+            "let _ = id;",
+            text,
+        )
+        text = text.replace("game.client.settings.extras.pvp.hud.effects", "false")
+        text = text.replace("this.client.settings.extras.pvp.combat.legacy", "false")
         text = re.sub(
             r"\bcommon\.ui\.(chat|chat_screen|chat_draft|chat_opened|in_bed_chat|hide_gui|player_hides_gui|show_hand_when_hidden|room|screenshot_messages|screenshot_writes|options|death_text)\b",
             r"client.chat_ui.\1",
@@ -990,6 +1004,16 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                 text,
             )
         if rel.startswith("src/game/"):
+            if (
+                re.search(r"(?<![A-Za-z0-9_:])Screen::", text)
+                and not re.search(r"\buse\s+sunrise_gameplay_common::game::Screen\b", text)
+                and "multiplayer::Screen" not in text
+            ):
+                text = re.sub(
+                    r"(?<![A-Za-z0-9_:])Screen::",
+                    "sunrise_gameplay_common::game::Screen::",
+                    text,
+                )
             if re.search(r"\bInput::(?:Pickup|QuickMove|Swap|Clone|Throw|QuickCraft|PickupAll)\b", text):
                 text = "#[allow(unused_imports)] use sunrise_sim::menu::Input;\n" + text
             if re.search(r"(?<![A-Za-z0-9_:])ItemStack\b", text) and not re.search(r"\buse\b[^;]*\bItemStack\b", text):
