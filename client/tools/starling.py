@@ -1197,6 +1197,12 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                 "sunrise_client::inv_sort::plan(&views, &rank, &max).into_iter().map(|i| slots[i]).collect()",
                 "{ let _ = (&views, &rank, &max, slots); Vec::new() }",
             )
+        elif rel == "src/game/throws.rs":
+            text = text.replace(
+                "thrower(game, &s).filter(|by| util::player_enemy(game, by)).map(|by| by.id)",
+                "thrower(game, &s).filter(|by| util::player_enemy(game, by)).map(|by| by.core.id)",
+            )
+        text = text.replace("super::BlockEntity::", "sunrise_level::chunk::block_entity::BlockEntity::")
         if "crate::game::sunset_combat_collision::clip(" in text:
             text = text.replace(
                 "crate::game::sunset_combat_collision::clip(",

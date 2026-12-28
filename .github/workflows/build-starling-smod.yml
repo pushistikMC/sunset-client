@@ -196,14 +196,30 @@ jobs:
                   counts[key] += 1
                   if key not in sample:
                       loc = lines[i + 1].strip() if i + 1 < len(lines) and "-->" in lines[i + 1] else ""
-                      sample[key] = f"{s} {loc}".strip()
+                      src = ""
+                      for j in range(i + 2, min(i + 6, len(lines))):
+                          t = lines[j].strip()
+                          if "|" in t and not t.endswith("|") and not t.startswith(("=", "note:", "help:")):
+                              src = re.sub(r"\s+", " ", t.split("|", 1)[1].strip())[:100]
+                              break
+                      sample[key] = f"{s} {loc} :: {src}".strip() if src else f"{s} {loc}".strip()
           summary = [ln for ln in lines if "could not compile" in ln]
           for ln in summary[-3:]:
               msg = ln.replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
               print(f"::error title=summary::{msg}")
-          for key, cnt in counts.most_common(10):
-              msg = f"({cnt}x) {sample[key]}".replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
-              print(f"::error title=top-error::{msg}")
+          entries = [f"({cnt}x) {sample[key]}" for key, cnt in counts.most_common()]
+          chunks, cur = [], ""
+          for e in entries:
+              e_clean = e.replace("%", "%25").replace("\r", "").replace("\n", " ")[:320]
+              if cur and len(cur) + len(e_clean) + 4 > 3400:
+                  chunks.append(cur)
+                  cur = e_clean
+              else:
+                  cur = f"{cur} || {e_clean}" if cur else e_clean
+          if cur:
+              chunks.append(cur)
+          for idx, ch in enumerate(chunks[:8], 1):
+              print(f"::error title=errors-{idx}::{ch}")
           if not counts and not summary:
               for ln in lines[-6:]:
                   msg = ln.replace("%", "%25").replace("\r", "").replace("\n", " ")[:400]
