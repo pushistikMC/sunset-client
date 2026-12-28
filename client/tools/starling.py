@@ -652,7 +652,7 @@ def _rewrite_entity_core_fields(text: str) -> str:
 
     # 1) Closure parameters inside entities.<col> chains (including multiline chains).
     #    Only rewrite inside the matching `.filter(|v| ...)`, `.map(|v| ...)`, etc. paren span!
-    col_start_re = re.compile(rf"\bentities\.{core_collections}\b")
+    col_start_re = re.compile(rf"(?:\bentities\.{core_collections}\b|\btnt_carts\s*\([^)]*\))")
     chain_method_re = re.compile(
         r"\.(?:filter|find|any|all|position|map|filter_map|find_map|flat_map|for_each|min_by|min_by_key|max_by|max_by_key|take_while|skip_while|retain|partition|fold|is_some_and|and_then|or_else|inspect|unwrap_or_else)\s*\(\s*\|\s*(?:\(\s*[^,)]+,\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\)|(?:mut\s+)?([a-z_][a-z0-9_]*))\s*\|"
     )
@@ -943,6 +943,33 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             )
         text = re.sub(r"\b(game|this)\.attack_clicks\.count\(\)", r"\1.remote_attack_clicks_queued()", text)
         text = re.sub(r"\b(game|this)\.attack_clicks\.clear\(\)\s*;", r"{ let _ = &\1; }", text)
+        text = re.sub(r"\b(game|this)\.close_container\s*\(\s*\)", r"\1.close_screen()", text)
+        _slots = (
+            "[sunrise_client::keymapping::VanillaMappingSlot::SNEAK, "
+            "sunrise_client::keymapping::VanillaMappingSlot::SPRINT, "
+            "sunrise_client::keymapping::VanillaMappingSlot::ATTACK, "
+            "sunrise_client::keymapping::VanillaMappingSlot::USE]"
+        )
+        text = re.sub(
+            r"\b(game|this)\.toggles\.is_down\(([^)]+)\)",
+            lambda m: f"{m.group(1)}.client.vanilla_mappings.is_down({_slots}[{m.group(2).strip()}])",
+            text,
+        )
+        text = re.sub(
+            r"\b(game|this)\.toggles\.0\[([^\]]+)\]\.is_down\s*=\s*([^;]+);",
+            lambda m: f"{m.group(1)}.client.vanilla_mappings.state_mut({_slots}[{m.group(2).strip()}]).is_down = {m.group(3).strip()};",
+            text,
+        )
+        text = re.sub(
+            r"\b(game|this)\.toggles\.0\[([^\]]+)\]\.clone\(\)",
+            lambda m: f"{m.group(1)}.client.vanilla_mappings.state({_slots}[{m.group(2).strip()}]).clone()",
+            text,
+        )
+        text = re.sub(
+            r"\b(game|this)\.toggles\.0\[([^\]]+)\]\s*=\s*([^;]+);",
+            lambda m: f"*{m.group(1)}.client.vanilla_mappings.state_mut({_slots}[{m.group(2).strip()}]) = {m.group(3).strip()};",
+            text,
+        )
         text = re.sub(r"\b(game|this)\.anchor_works\s*\(\s*\)", r"\1.dimension_type().respawn_anchor_works", text)
         text = re.sub(r"\bcommon\.ui\.hide_gui\b", "client.chat_ui.hide_gui", text)
         text = re.sub(r"\bpack\.context\b", "pack.chunk_context", text)
