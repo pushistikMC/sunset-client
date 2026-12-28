@@ -945,10 +945,10 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
         text = re.sub(r"\b(game|this)\.attack_clicks\.clear\(\)\s*;", r"{ let _ = &\1; }", text)
         text = re.sub(r"\b(game|this)\.close_container\s*\(\s*\)", r"\1.close_screen()", text)
         _slots = (
-            "[sunrise_client::keymapping::VanillaMappingSlot::SNEAK, "
-            "sunrise_client::keymapping::VanillaMappingSlot::SPRINT, "
-            "sunrise_client::keymapping::VanillaMappingSlot::ATTACK, "
-            "sunrise_client::keymapping::VanillaMappingSlot::USE]"
+            '[sunrise_client::keybinds::VanillaMappingSlot::by_name("key.sneak").unwrap(), '
+            'sunrise_client::keybinds::VanillaMappingSlot::by_name("key.sprint").unwrap(), '
+            'sunrise_client::keybinds::VanillaMappingSlot::by_name("key.attack").unwrap(), '
+            'sunrise_client::keybinds::VanillaMappingSlot::by_name("key.use").unwrap()]'
         )
         text = re.sub(
             r"\b(game|this)\.toggles\.is_down\(([^)]+)\)",
