@@ -976,7 +976,26 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text,
         )
         text = re.sub(r"\b(game|this)\.anchor_works\s*\(\s*\)", r"\1.dimension_type().respawn_anchor_works", text)
-        text = re.sub(r"\b(game|this)\.forced_hit\b", r"\1.client.client_pick.test_forced_hit", text)
+        text = text.replace("game.client.client_pick.test_forced_hit", "game.forced_hit")
+        text = text.replace("this.client.client_pick.test_forced_hit", "this.forced_hit")
+        text = text.replace("game.forced_hit.is_some()", "false")
+        text = text.replace(
+            "let previous_hit = game.forced_hit.replace(hit);",
+            "let previous_hit: Option<crate::game::Hit> = None; let _ = hit;",
+        )
+        text = text.replace("game.forced_hit = previous_hit;", "let _ = previous_hit;")
+        text = text.replace("game.forced_hit = Some(hit);", "let _ = hit;")
+        text = text.replace("game.forced_hit = None;", "{}")
+        text = text.replace("Event::Reconfigured(_)", "Event::Reconfigured { .. }")
+        text = re.sub(r"\b(self(?:\.game)?|game|this)\.gui\.atlas\b", r"\1.client.gui.atlas", text)
+        if rel == "src/game/antibot.rs":
+            text = text.replace("on_ground: mob.on_ground,", "on_ground: mob.ground.on_ground,")
+        elif rel == "src/game/click_fix.rs":
+            text = text.replace("!target.on_ground", "!target.ground.on_ground")
+        elif rel == "src/game/combat.rs":
+            text = text.replace(".is_none_or(|x| x.on_ground)", ".is_none_or(|x| x.ground.on_ground)")
+        elif rel == "src/game/effects.rs":
+            text = text.replace(", mob.on_ground, mob.yaw", ", mob.ground.on_ground, mob.yaw")
         text = text.replace("crate::game::Fluid", "sunrise_items::blocks::Fluid")
         text = re.sub(
             r"let\s+place\s*=\s*game\.client\.settings\.extras\.pvp\.layout\.get_mut\(id\);\s*if\s+place\.at\s*!=\s*Some\(at\)\s*\{\s*place\.at\s*=\s*Some\(at\);\s*WIDGET_MOVED\.store\(true,\s*Relaxed\);\s*\}",
