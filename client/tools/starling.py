@@ -1017,6 +1017,23 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                 "crate::game::sunset_owned_clicks::counts(&r.input)",
                 "{ let _ = r; [0u32; 3] }",
             )
+            text = text.replace(
+                "if let Some(remote) = game.client.remote.as_mut() {\n        crate::game::sunset_owned_clicks::cancel(&mut remote.input, clicks);\n    }",
+                "let _ = clicks;",
+            )
+            text = text.replace(
+                "game.client.remote.as_mut().map_or([false; 2], |remote|\n        crate::game::sunset_owned_clicks::pending_buttons(&mut remote.input))",
+                "{ let _ = game; [false; 2] }",
+            )
+            text = text.replace(
+                "if let Some(remote) = game.client.remote.as_mut() {\n        remote.input.press(if attack { sunrise_client::interaction_input::Button::Attack }\n            else { sunrise_client::interaction_input::Button::Use });\n        input_owner(game, |o| o.clicks[usize::from(!attack)] += 1);\n    }",
+                "if game.client.remote.is_some() {\n        input_owner(game, |o| o.clicks[usize::from(!attack)] += 1);\n    }",
+            )
+        text = re.sub(
+            r"\bgame\.native_corner_shown\((?:[^()]+|\([^()]*\))*\)",
+            "true",
+            text,
+        )
         text = text.replace("Event::Reconfigured(_)", "Event::Reconfigured { .. }")
         text = re.sub(r"\b(self(?:\.game)?|game|this)\.gui\.atlas\b", r"\1.client.gui.atlas", text)
         if rel == "src/game/antibot.rs":
