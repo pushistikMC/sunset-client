@@ -981,11 +981,14 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
         text = text.replace("game.forced_hit.is_some()", "false")
         text = text.replace(
             "let previous_hit = game.forced_hit.replace(hit);",
-            "let previous_hit: Option<crate::game::Hit> = None; let _ = hit;",
+            "let previous_hit: Option<sunrise_gameplay_common::game::Hit> = None; let _ = hit;",
         )
         text = text.replace("game.forced_hit = previous_hit;", "let _ = previous_hit;")
         text = text.replace("game.forced_hit = Some(hit);", "let _ = hit;")
         text = text.replace("game.forced_hit = None;", "{}")
+        text = text.replace("crate::game::Hit", "sunrise_gameplay_common::game::Hit")
+        text = re.sub(r"\b(game|this)\.play_at_feet\s*\(", r"\1.client_play_at_feet(", text)
+        text = re.sub(r"\b(game|this)\.mob_team\s*\(", r"\1.client_mob_team(", text)
         text = text.replace("Event::Reconfigured(_)", "Event::Reconfigured { .. }")
         text = re.sub(r"\b(self(?:\.game)?|game|this)\.gui\.atlas\b", r"\1.client.gui.atlas", text)
         if rel == "src/game/antibot.rs":
@@ -1033,7 +1036,10 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                     "sunrise_gameplay_common::game::Screen::",
                     text,
                 )
-            if re.search(r"\bInput::(?:Pickup|QuickMove|Swap|Clone|Throw|QuickCraft|PickupAll)\b", text):
+            if (
+                re.search(r"\bInput::(?:Pickup|QuickMove|Swap|Clone|Throw|QuickCraft|PickupAll)\b", text)
+                and not re.search(r"\buse\b[^;]*\bInput\s*;", text)
+            ):
                 text = "#[allow(unused_imports)] use sunrise_sim::menu::Input;\n" + text
             if re.search(r"(?<![A-Za-z0-9_:])ItemStack\b", text) and not re.search(r"\buse\b[^;]*\bItemStack\b", text):
                 text = "#[allow(unused_imports)] use sunrise_items::items::ItemStack;\n" + text
