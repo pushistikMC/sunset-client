@@ -1111,6 +1111,37 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                 )
         text = _rewrite_mouse_buttons(text)
         text = _rewrite_entity_core_fields(text)
+        if rel == "src/game/render.rs":
+            text = text.replace(
+                "game.common.pack.chunk_context.hidden_states",
+                "game.client.client_pack.context.mesh.hidden_states",
+            )
+            text = text.replace(
+                "let old = &game.common.pack.chunk_context;\n"
+                "        game.common.pack.chunk_context = Arc::new(sunrise_client::streaming::WorkerContext {\n"
+                "            assets: old.assets.clone(),\n"
+                "            render: old.render.clone(),\n"
+                "            tables: old.tables.clone(),\n"
+                "            biomes: old.biomes.clone(),\n"
+                "            light: old.light.clone(),\n"
+                "            hidden_states: table,\n"
+                "            part_tables: old.part_tables.clone(),\n"
+                "        });",
+                "let old = &game.client.client_pack.context;\n"
+                "        game.client.client_pack.context = Arc::new(sunrise_client_render::streaming::WorkerContext {\n"
+                "            chunk: old.chunk.clone(),\n"
+                "            mesh: sunrise_client_render::streaming::MeshWorkerContext {\n"
+                "                render: old.mesh.render.clone(),\n"
+                "                tables: old.mesh.tables.clone(),\n"
+                "                hidden_states: table,\n"
+                "                part_tables: old.mesh.part_tables.clone(),\n"
+                "            },\n"
+                "        });",
+            )
+        elif rel == "src/game/world.rs":
+            text = text.replace("x.core.id == t.core.id", "x.core.id == t.id")
+            text = text.replace("*i == t.core.id", "*i == t.id")
+            text = text.replace("sunset_antibot::blocked(t.core.id)", "sunset_antibot::blocked(t.id)")
         write(path, text)
 
 
