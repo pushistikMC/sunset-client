@@ -1142,6 +1142,28 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text = text.replace("x.core.id == t.core.id", "x.core.id == t.id")
             text = text.replace("*i == t.core.id", "*i == t.id")
             text = text.replace("sunset_antibot::blocked(t.core.id)", "sunset_antibot::blocked(t.id)")
+        elif rel == "src/game/parity.rs":
+            text = text.replace(
+                "[f.position.x.floor() as i32, f.position.z.floor() as i32] == [feet[0], feet[2]]\n"
+                "            && f.position.y > f64::from(head[1])",
+                "[f.core.position.x.floor() as i32, f.core.position.z.floor() as i32] == [feet[0], feet[2]]\n"
+                "            && f.core.position.y > f64::from(head[1])",
+            )
+        elif rel == "src/game/pvp_bot.rs":
+            text = text.replace(
+                "util::dist([p.core.position.x, p.core.position.y, p.core.position.z], t.pos)",
+                "util::dist([p.position.x, p.position.y, p.position.z], t.pos)",
+            )
+        elif rel == "src/game/auto_mace.rs":
+            text = text.replace(
+                ".then_some((target.id, look))",
+                ".then_some((target.core.id, look))",
+            )
+        elif rel == "src/game/vanish.rs":
+            text = text.replace(
+                "super::sunset_util::dist(here, [x.position.x, x.position.y, x.position.z])",
+                "super::sunset_util::dist(here, [x.core.position.x, x.core.position.y, x.core.position.z])",
+            )
         write(path, text)
 
 
