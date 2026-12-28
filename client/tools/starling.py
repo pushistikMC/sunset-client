@@ -1188,6 +1188,15 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                 "let to_me = [me[0] - target.position.x, me[1] - target.position.y, me[2] - target.position.z];",
                 "let to_me = [me[0] - target.core.position.x, me[1] - target.core.position.y, me[2] - target.core.position.z];",
             )
+        elif rel == "src/game/extras.rs":
+            text = text.replace(
+                "sunrise_client::inv_sort::Rank",
+                "(usize, String)",
+            )
+            text = text.replace(
+                "sunrise_client::inv_sort::plan(&views, &rank, &max).into_iter().map(|i| slots[i]).collect()",
+                "{ let _ = (&views, &rank, &max, slots); Vec::new() }",
+            )
         if "crate::game::sunset_combat_collision::clip(" in text:
             text = text.replace(
                 "crate::game::sunset_combat_collision::clip(",
