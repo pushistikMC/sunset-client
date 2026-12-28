@@ -1274,8 +1274,67 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
         text = text.replace("use super::crate::game::ClientGame;", "use crate::game::ClientGame;")
         text = text.replace("use crate::game::Hit;", "use sunrise_gameplay_common::game::Hit;")
         text = text.replace("super::sunrise_gameplay_common::game::Hit", "sunrise_gameplay_common::game::Hit")
+        text = text.replace("use super::{minecarts::CartKind};", "use sunrise_gameplay_common::game::minecarts::CartKind;")
         text = text.replace("use super::minecarts::CartKind;", "use sunrise_gameplay_common::game::minecarts::CartKind;")
         text = text.replace("crate::game::collision_source::Mover::Player", "sunrise_gameplay_common::game::collision_source::Mover::Player")
+        text = text.replace("game.common.pack.chunk_context.tables", "game.client.client_pack.context.mesh.tables")
+        text = text.replace("super::face_direction(", "sunrise_gameplay_common::game::remote::face_direction(")
+        text = text.replace("super::input_ordinal(", "sunrise_gameplay_common::game::remote::input_ordinal(")
+        text = text.replace("game.remote_object_hit(true)", "game.remote_object_hit()")
+        text = text.replace("game.redirectable_hit()", "None::<(usize, f64)>")
+        text = text.replace("game.container_changed(", "game.client_container_changed(")
+        text = text.replace("game.common.res.player_type()", "game.client_res().player_type()")
+        text = text.replace("game.client.pad.holds_action(mapping)", "false")
+        text = text.replace("game.world_root.display().to_string()", 'String::from("local")')
+        text = text.replace("game.hotbar_presses.iter().any(|q| q.count() > 0)", "false")
+        text = text.replace('game.input_holds(if i == 0 { "key.attack" } else { "key.use" })', "false")
+        text = text.replace("game.native_frame_rate().0", "0")
+        text = text.replace("super::deflect::redirectable(projectile)", "false")
+        text = text.replace(
+            "sunrise_client::first_person::modern_flat_display(false).inverse()",
+            "glam::Mat4::IDENTITY",
+        )
+        if rel == "src/game/melee.rs":
+            text = text.replace("start_tap(game, &m, target.id);", "start_tap(game, &m, target.core.id);")
+        if rel == "src/game/swap_keys.rs":
+            text = text.replace(
+                "(t.id, [t.position.x, t.position.y, t.position.z], t.extra.sunset_main_hand(), t.fall_distance)",
+                "(t.core.id, [t.core.position.x, t.core.position.y, t.core.position.z], t.extra.sunset_main_hand(), t.fall_distance)",
+            )
+        if rel == "src/game/gui_move_remote.rs":
+            text = text.replace("predict_clicks(menu, env, &clicks)", "sunrise_gameplay_common::game::remote::inventory::predict_clicks(menu, env, &clicks)")
+            text = text.replace("input: input_ordinal(kind),", "input: sunrise_gameplay_common::game::remote::input_ordinal(kind),")
+        if rel == "src/game/runtime_tick.rs":
+            text = text.replace("game.destroy_delay = game.destroy_delay.min(wait);\n", "")
+        if rel == "src/game/hud_place.rs":
+            text = text.replace(
+                "Place::Corner(Corner::ALL.into_iter().find(|c| c.label() == choice).unwrap_or(default))",
+                'Place::Corner(match choice { "Top left" => Corner::TopLeft, "Top right" => Corner::TopRight, "Bottom left" => Corner::BottomLeft, "Bottom right" => Corner::BottomRight, _ => default })',
+            )
+        if rel == "src/game/api.rs":
+            text = text.replace(
+                'game.use_item().map(|_| ()).map_err(|e| format!("The game couldn\'t use the item: {e}"))',
+                'Err("use_item unsupported on Starling v0.9.3".to_owned())',
+            )
+        if rel == "src/game/hud_bars.rs":
+            text = text.replace(
+                "use sunrise_client::pvp_hud::{self, WidgetId};",
+                "#[allow(dead_code)]\n#[derive(Clone, Copy, PartialEq, Eq)]\npub(super) enum WidgetId { Armour, Effects, Held, Ping, Coords, Server, Combo, Fps, Cps, Keys, Clock, Reach, Speed }",
+            )
+            text = text.replace(
+                "let at = pvp_hud::to_fractions((x, y), (bw, bh), game.gui_size());\n    let _ = (at, id);",
+                "let _ = (game, id, x, y);",
+            )
+        if rel == "src/game/recipes.rs":
+            text = text.replace(
+                "instead.\nuse crate::game::ClientGame;",
+                "instead.",
+            )
+        if rel == "src/game/debug.rs":
+            text = text.replace(
+                'Sc::Playing => "none (playing)",',
+                'Sc::Playing => "none (playing)",\n        Sc::DemoIntro => "demo intro",',
+            )
         text = re.sub(
             r"sunrise_client::logging::write_only\(log::Level::Info,\s*&format!\(([^)]*)\)\);",
             r'log::info!("{}", format!(\1));',
