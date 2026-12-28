@@ -614,7 +614,7 @@ def _rewrite_entity_core_fields(text: str) -> str:
     )
     closure_param_re = re.compile(r"\|\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\|")
     let_find_re = re.compile(
-        rf"\blet\s+(?:Some\(\s*)?(?:mut\s+)?([a-z_][a-z0-9_]*)\s*(?:\)\s*)?=\s*[^;]*\bentities\.{core_collections}\b[^;]*\.(?:find|get)\s*\("
+        rf"\blet\s+(?:Some\(\s*)?(?:mut\s+)?([a-z_][a-z0-9_]*)\s*(?:\)\s*)?=\s*[^;]*\bentities\.{core_collections}\b[^;]*\.(?:find|get|min_by|max_by|min_by_key|max_by_key)\s*\("
     )
 
     def rewrite_span(seg: str, var: str) -> str:
@@ -654,7 +654,7 @@ def _rewrite_entity_core_fields(text: str) -> str:
     #    Only rewrite inside the matching `.filter(|v| ...)`, `.map(|v| ...)`, etc. paren span!
     col_start_re = re.compile(rf"(?:\bentities\.{core_collections}\b|\btnt_carts\s*\([^)]*\))")
     chain_method_re = re.compile(
-        r"\.(?:filter|find|any|all|position|map|filter_map|find_map|flat_map|for_each|min_by|min_by_key|max_by|max_by_key|take_while|skip_while|retain|partition|fold|is_some_and|and_then|or_else|inspect|unwrap_or_else)\s*\(\s*\|\s*(?:\(\s*[^,)]+,\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\)|(?:mut\s+)?([a-z_][a-z0-9_]*))\s*\|"
+        r"\.(?:filter|find|any|all|position|map|filter_map|find_map|flat_map|for_each|min_by|min_by_key|max_by|max_by_key|take_while|skip_while|retain|partition|fold|is_some_and|and_then|or_else|inspect|unwrap_or_else)\s*\(\s*\|\s*(?:\(\s*[^,)]+,\s*(?:mut\s+)?([a-z_][a-z0-9_]*)\s*\)|(?:mut\s+)?([a-z_][a-z0-9_]*)(?:\s*,\s*(?:mut\s+)?([a-z_][a-z0-9_]*))?)\s*\|"
     )
     def find_matching_paren(s: str, open_idx: int) -> int:
         depth = 0
@@ -734,22 +734,27 @@ def _rewrite_entity_core_fields(text: str) -> str:
             i += 1
         return n
 
-    closure_spans = []
+    closure_spans: dict[tuple[int, int], list[str]] = {}
     for cs in col_start_re.finditer(text):
         chain_end = find_chain_end(text, cs.end())
         chain = text[cs.end():chain_end]
         for mm in chain_method_re.finditer(chain):
-            var = mm.group(1) or mm.group(2)
+            vars_in = [v for v in (mm.group(1) or mm.group(2), mm.group(3)) if v]
             open_p = cs.end() + chain.find("(", mm.start())
             close_p = find_matching_paren(text, open_p)
             if close_p < 0:
                 continue
             body_start = cs.end() + mm.end()
-            # Avoid rewriting nested unrelated closures: only rewrite up to close_p
-            closure_spans.append((body_start, close_p, var))
-    # Deduplicate and apply innermost/rightmost first
-    for body_start, close_p, var in sorted(set(closure_spans), key=lambda x: x[0], reverse=True):
-        text = text[:body_start] + rewrite_span(text[body_start:close_p], var) + text[close_p:]
+            key = (body_start, close_p)
+            existing = closure_spans.setdefault(key, [])
+            for var in vars_in:
+                if var not in existing:
+                    existing.append(var)
+    for (body_start, close_p), vars_in in sorted(closure_spans.items(), key=lambda x: x[0][0], reverse=True):
+        seg = text[body_start:close_p]
+        for var in vars_in:
+            seg = rewrite_span(seg, var)
+        text = text[:body_start] + seg + text[close_p:]
 
     # 2) `for var in ... entities.<col> { ... }` (including `for (i, var) in ...`)
     for_spans = []
@@ -971,14 +976,45 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text,
         )
         text = re.sub(r"\b(game|this)\.anchor_works\s*\(\s*\)", r"\1.dimension_type().respawn_anchor_works", text)
-        text = re.sub(r"\bcommon\.ui\.hide_gui\b", "client.chat_ui.hide_gui", text)
+        text = re.sub(
+            r"\bcommon\.ui\.(chat|chat_screen|chat_draft|chat_opened|in_bed_chat|hide_gui|player_hides_gui|show_hand_when_hidden|room|screenshot_messages|screenshot_writes|options|death_text)\b",
+            r"client.chat_ui.\1",
+            text,
+        )
         text = re.sub(r"\bpack\.context\b", "pack.chunk_context", text)
         text = re.sub(r"\b(game|this|self(?:\.0)?)\.native_data_dir\s*\(", r"\1.config_dir().join(", text)
+        if rel.startswith("src/mixins/"):
+            text = re.sub(
+                r"(?<![A-Za-z0-9_:])Screen::",
+                "sunrise_gameplay_common::game::Screen::",
+                text,
+            )
         if rel.startswith("src/game/"):
             if re.search(r"\bInput::(?:Pickup|QuickMove|Swap|Clone|Throw|QuickCraft|PickupAll)\b", text):
                 text = "#[allow(unused_imports)] use sunrise_sim::menu::Input;\n" + text
             if re.search(r"(?<![A-Za-z0-9_:])ItemStack\b", text) and not re.search(r"\buse\b[^;]*\bItemStack\b", text):
                 text = "#[allow(unused_imports)] use sunrise_items::items::ItemStack;\n" + text
+            if re.search(r"\b(?:game|this|self(?:\.0)?)\.native_player\s*\(\s*\)", text):
+                text = re.sub(
+                    r"\b(game|this|self(?:\.0)?)\.native_player\s*\(\s*\)",
+                    r"__sunset_native_player(\1)",
+                    text,
+                )
+                text += (
+                    "\n#[allow(dead_code)]\n"
+                    "struct __SunsetNativePlayer { x: f64, y: f64, z: f64, yaw: f32, pitch: f32, dimension: &'static str }\n"
+                    "#[allow(dead_code)]\n"
+                    "fn __sunset_native_player(g: &crate::game::ClientGame<'_>) -> Option<__SunsetNativePlayer> {\n"
+                    "    let p = g.common.player.as_ref()?;\n"
+                    "    let dimension = match g.common.dim {\n"
+                    "        sunrise_gameplay_common::game::Dim::Overworld => \"minecraft:overworld\",\n"
+                    "        sunrise_gameplay_common::game::Dim::Nether => \"minecraft:the_nether\",\n"
+                    "        sunrise_gameplay_common::game::Dim::End => \"minecraft:the_end\",\n"
+                    "        _ => \"minecraft:overworld\",\n"
+                    "    };\n"
+                    "    Some(__SunsetNativePlayer { x: p.position.x, y: p.position.y, z: p.position.z, yaw: g.common.yaw, pitch: g.common.pitch, dimension })\n"
+                    "}\n"
+                )
         text = _rewrite_mouse_buttons(text)
         text = _rewrite_entity_core_fields(text)
         write(path, text)
