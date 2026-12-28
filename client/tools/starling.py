@@ -989,6 +989,34 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
         text = text.replace("crate::game::Hit", "sunrise_gameplay_common::game::Hit")
         text = re.sub(r"\b(game|this)\.play_at_feet\s*\(", r"\1.client_play_at_feet(", text)
         text = re.sub(r"\b(game|this)\.mob_team\s*\(", r"\1.client_mob_team(", text)
+        if rel == "src/game/hunger_flags.rs":
+            text = text.replace("let riding = b.mount && i.vehicle_hearts > 0;", "let riding = false;")
+            text = text.replace("let food_row = i.vehicle_hearts == 0 || riding;", "let food_row = true;")
+            text = text.replace(
+                "let own = HealthInputs { vehicle_hearts: if riding { 0 } else { i.vehicle_hearts }, ..*i };",
+                "let own = HealthInputs { ..*i };",
+            )
+        elif rel == "src/game/compat.rs":
+            text = text.replace("self.setting(mod_id, key)", "{ let _ = (mod_id, key); None }")
+            text = text.replace("self.setting(mod_id, &format!(\"key.{name}\"))", "{ let _ = (mod_id, name); None::<String> }")
+            text = text.replace("self.set_setting(mod_id, key, value);", "let _ = (mod_id, key, value);")
+            text = text.replace("self.remote.is_none()", "self.client.remote.is_none()")
+        elif rel == "src/game/baritone_remote.rs":
+            text = text.replace(
+                "self.remote.as_ref().map_or([self.attack_clicks.count(), self.use_clicks.count(), 0], |r|\n            crate::game::sunset_owned_clicks::counts(&r.input))",
+                "[0u32; 3]",
+            )
+            text = re.sub(
+                r"if let Some\(r\) = self\.remote\.as_mut\(\) \{\s*crate::game::sunset_owned_clicks::cancel\(&mut r\.input, clicks\);\s*\} else \{\s*crate::game::sunset_owned_clicks::trim\(&mut self\.attack_clicks, clicks\[0\]\);\s*crate::game::sunset_owned_clicks::trim\(&mut self\.use_clicks, clicks\[1\]\);\s*\}",
+                "let _ = clicks;",
+                text,
+            )
+            text = text.replace("self.remote.as_ref()", "self.client.remote.as_ref()")
+        elif rel == "src/game/combat_remote.rs":
+            text = text.replace(
+                "crate::game::sunset_owned_clicks::counts(&r.input)",
+                "{ let _ = r; [0u32; 3] }",
+            )
         text = text.replace("Event::Reconfigured(_)", "Event::Reconfigured { .. }")
         text = re.sub(r"\b(self(?:\.game)?|game|this)\.gui\.atlas\b", r"\1.client.gui.atlas", text)
         if rel == "src/game/antibot.rs":
