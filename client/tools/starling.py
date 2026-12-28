@@ -1188,6 +1188,35 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                 "let to_me = [me[0] - target.position.x, me[1] - target.position.y, me[2] - target.position.z];",
                 "let to_me = [me[0] - target.core.position.x, me[1] - target.core.position.y, me[2] - target.core.position.z];",
             )
+        if "crate::game::sunset_combat_collision::clip(" in text:
+            text = text.replace(
+                "crate::game::sunset_combat_collision::clip(",
+                "__sunset_combat_clip(",
+            )
+            text += (
+                "\n#[allow(dead_code)]\n"
+                "fn __sunset_combat_clip(\n"
+                "    game: &crate::game::ClientGame<'_>,\n"
+                "    from: sunrise_core::geometry::Vec3,\n"
+                "    to: sunrise_core::geometry::Vec3,\n"
+                ") -> Option<sunrise_core::geometry::Vec3> {\n"
+                "    let mut scene = sunrise_level::collisions::SceneCollisions {\n"
+                "        world: &game.common.world,\n"
+                "        binding: game.common.collision,\n"
+                "        subject: None,\n"
+                "    };\n"
+                "    sunrise_core::geometry::traverse_blocks(from, to, 512, |p: sunrise_core::position::BlockPos| {\n"
+                "        let state = game.common.world.block(p.x, p.y, p.z);\n"
+                "        if game.common.res.facts().is_air(state) {\n"
+                "            return None;\n"
+                "        }\n"
+                "        let shape = game.common.collision.collision_shape(&mut scene, state, [p.x, p.y, p.z]).ok()?;\n"
+                "        shape.clip(from, to, p).map(|hit| hit.location)\n"
+                "    })\n"
+                "    .ok()\n"
+                "    .flatten()\n"
+                "}\n"
+            )
         write(path, text)
 
 
