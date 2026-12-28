@@ -338,7 +338,7 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = re.sub(r"(?<![A-Za-z0-9_:])Game::", f"crate::game::{ty_name}::", text)
         text = text.replace(
             "super::spear::sunset_combat_collision::",
-            "sunrise_gameplay_common::game::spear::sunset_combat_collision::",
+            "crate::game::sunset_combat_collision::",
         )
         text = rewrite_game_imports(text, ty_name, add_imports=False)
         if helper == "src/mixins/hud.rs":
@@ -430,7 +430,7 @@ def rewrite_game_types(folder: Path, native: dict) -> None:
         text = re.sub(r"(?<![A-Za-z0-9_:])Game::", f"crate::game::{ty_name}::", text)
         text = text.replace(
             "super::spear::sunset_combat_collision::",
-            "sunrise_gameplay_common::game::spear::sunset_combat_collision::",
+            "crate::game::sunset_combat_collision::",
         )
         text = rewrite_game_imports(text, ty_name)
         if ty_name == "ClientGame":
@@ -1163,6 +1163,30 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text = text.replace(
                 "super::sunset_util::dist(here, [x.position.x, x.position.y, x.position.z])",
                 "super::sunset_util::dist(here, [x.core.position.x, x.core.position.y, x.core.position.z])",
+            )
+        elif rel == "src/game/click_fix.rs":
+            text = text.replace("return pass(target.map(|t| t.id));", "return pass(target.map(|t| t.core.id));")
+            text = text.replace("return pass(Some(t.id));", "return pass(Some(t.core.id));")
+            text = text.replace(
+                "let toward = (t.position.x - me[0] < 0.0) == (motion[0] < 0.0) && (t.position.z - me[1] < 0.0) == (motion[2] < 0.0);",
+                "let toward = (t.core.position.x - me[0] < 0.0) == (motion[0] < 0.0) && (t.core.position.z - me[1] < 0.0) == (motion[2] < 0.0);",
+            )
+        elif rel == "src/game/swap_keys.rs":
+            text = text.replace(
+                "let away = util::dist(me, [target.position.x, target.position.y, target.position.z]);",
+                "let away = util::dist(me, [target.core.position.x, target.core.position.y, target.core.position.z]);",
+            )
+            text = text.replace(
+                "*id == target.id",
+                "*id == target.core.id",
+            )
+            text = text.replace(
+                "let motion = [target.position.x - target.previous.x, target.position.y - target.previous.y, target.position.z - target.previous.z];",
+                "let motion = [target.core.position.x - target.previous.x, target.core.position.y - target.previous.y, target.core.position.z - target.previous.z];",
+            )
+            text = text.replace(
+                "let to_me = [me[0] - target.position.x, me[1] - target.position.y, me[2] - target.position.z];",
+                "let to_me = [me[0] - target.core.position.x, me[1] - target.core.position.y, me[2] - target.core.position.z];",
             )
         write(path, text)
 
