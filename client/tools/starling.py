@@ -1358,6 +1358,7 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
                 "            tt.shift = (step as f32 / STEPS as f32, 0.0);",
                 "let _ = (gui_scale, em, tall, k, step);",
             )
+            text = text.replace("Box::new(tt)", "std::sync::Arc::new(tt)")
         if rel == "src/game/hunger_flags.rs":
             text = re.sub(
                 r"pub fn layout\(hud: &mut HealthHud, i: &HealthInputs, w: i32, h: i32\) -> ControlFlow<Vec<GuiDraw>> \{[\s\S]*?\n\}",
