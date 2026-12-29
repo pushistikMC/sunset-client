@@ -403,8 +403,17 @@ pub(super) fn post_tick(game: &mut Game<'_>) {
         horizon_client::keybinds::key_name(*k).is_some_and(|name| is_menu_key(game, name))
     });
     let was_menu_held = MENU_KEY_HELD.swap(menu_held, Ordering::Relaxed);
-    if menu_held && !was_menu_held && playing_now && !gui_open() {
-        open_gui(game);
+    if menu_held && !was_menu_held && playing_now {
+        if gui_open() {
+            close_gui(game);
+        } else {
+            open_gui(game);
+        }
+    }
+    let esc_held = game.physical_keys.contains(&KeyCode::Escape);
+    let was_esc_held = ESC_KEY_HELD.swap(esc_held, Ordering::Relaxed);
+    if esc_held && !was_esc_held && gui_open() {
+        close_gui(game);
     }
     // Anticheat Grim's actions, just after the game's ClientTickEnd and before any move packet of the next tick.
     super::sunset_packet_mine::after_tick_end(game);

@@ -377,6 +377,17 @@ pub(super) fn bind_event(event: &winit::event::WindowEvent) {
             s.inputs.synthetic(&name);
         }
     });
+    if pressed && !synthetic && !rf && gui_open() {
+        match event {
+            WindowEvent::MouseInput { button, .. } => {
+                PENDING_GUI_PRESS.lock().unwrap_or_else(|e| e.into_inner()).push(*button);
+            }
+            WindowEvent::KeyboardInput { .. } if name == "key.keyboard.escape" => {
+                PENDING_GUI_CLOSE.store(true, Ordering::Relaxed);
+            }
+            _ => {}
+        }
+    }
 }
 
 pub(super) fn key(game: &mut Game<'_>, key: &str, pressed: bool) {

@@ -328,8 +328,16 @@ pub(super) fn hud(game: &mut Game<'_>, batch: &mut HudBatch, corners: &mut Corne
     super::sunset_meshcache_warm::hud(game, &mods, w, h, &mut shapes);
     chat_layout(game, &mut shapes);
 
-    if with(|s| s.gui.open && s.gui.closing) {
-        close_gui(game);
+    if with(|s| s.gui.open && s.gui.closing) || PENDING_GUI_CLOSE.swap(false, Ordering::Relaxed) {
+        if with(|s| s.gui.open) {
+            close_gui(game);
+        }
+    }
+    let queued_presses = std::mem::take(&mut *PENDING_GUI_PRESS.lock().unwrap_or_else(|e| e.into_inner()));
+    if with(|s| s.gui.open) {
+        for button in queued_presses {
+            gui_press(game, button);
+        }
     }
     let mut gui_shapes = Vec::new();
     // A player picker follows the players online, with their faces.
@@ -342,6 +350,7 @@ pub(super) fn hud(game: &mut Game<'_>, batch: &mut HudBatch, corners: &mut Corne
     });
     if with(|s| s.gui.open) {
         if game.screen == Screen::Playing && game.player.is_some() {
+            game.capture(false);
             // The world dims behind the panels by Background dim (percent), the one fill behind them.
             let dim = LOOK[3].load(Ordering::Relaxed).min(100) * 255 / 100;
             if dim > 0 {

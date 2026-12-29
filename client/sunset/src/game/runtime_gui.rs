@@ -698,6 +698,9 @@ pub(super) fn mirror_gui(s: &mut State) {
 
 pub(super) static OPEN_GUI_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub(super) static MENU_KEY_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(super) static ESC_KEY_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(super) static PENDING_GUI_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(super) static PENDING_GUI_PRESS: std::sync::Mutex<Vec<winit::event::MouseButton>> = std::sync::Mutex::new(Vec::new());
 
 pub(super) fn open_gui(game: &mut Game<'_>) {
     if !running() { return; }
