@@ -665,7 +665,11 @@ pub(super) fn run(game: &mut Game<'_>, args: &[&str]) {
             // `.menu esp` opens it with that search typed.
             let search: String = args[1..].join(" ").chars().take(20).collect();
             with(|s| s.gui.search = search);
-            open_gui(game);
+            if game.native_playing() {
+                open_gui(game);
+            } else if game.screen == super::Screen::Chat {
+                OPEN_GUI_PENDING.store(true, Ordering::Relaxed);
+            }
         }
         "pages" => open_menu(game),
         "toggle" | "t" => {

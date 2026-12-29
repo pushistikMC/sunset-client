@@ -131,6 +131,17 @@ pub(super) fn pre_tick(game: &mut Game<'_>) {
     let on = |n: &str| mods.iter().any(|m| m.name == n && m.on);
     let get = |n: &str| mods.iter().find(|m| m.name == n);
     let playing = game.native_playing();
+    if playing && OPEN_GUI_PENDING.swap(false, Ordering::Relaxed) {
+        open_gui(game);
+    }
+    // Starling's on-screen/virtual keys (including RSHIFT) update `physical_keys` but bypass `key_press_canceled`.
+    let menu_held = game.physical_keys.iter().any(|k| {
+        horizon_client::keybinds::key_name(*k).is_some_and(|name| is_menu_key(game, name))
+    });
+    let was_menu_held = MENU_KEY_HELD.swap(menu_held, Ordering::Relaxed);
+    if menu_held && !was_menu_held && playing && !gui_open() {
+        open_gui(game);
+    }
     // The click GUI holds no movement keys, as a screen would.
     if gui_open() {
         game.keys.clear();
