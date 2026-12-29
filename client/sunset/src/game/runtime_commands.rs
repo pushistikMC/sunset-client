@@ -628,28 +628,24 @@ pub(super) fn run(game: &mut Game<'_>, args: &[&str]) {
         "scan" => super::sunset_server_scan::command(game, &args[1..]),
         "vanish" => super::sunset_meshcache_warm::command(game, &args[1..]),
         "staffcheck" => super::sunset_vanish::staff_command(game, &args[1..]),
-        "goto" => {
-            let text = super::agent::sunset_goto::command(game, &args[1..]).unwrap_or_else(|e| e);
-            say(game, &text);
-        }
-        "follow" => {
-            let text = super::agent::sunset_goto::follow_command(game, &args[1..]).unwrap_or_else(|e| e);
-            say(game, &text);
-        }
-        "mine" => {
-            let text = super::agent::sunset_mine::command(game, &args[1..]).unwrap_or_else(|e| e);
-            say(game, &text);
-        }
-        "excavate" => {
-            let text = super::agent::sunset_excavate::command(game, &args[1..]).unwrap_or_else(|e| e);
-            say(game, &text);
-        }
-        "highway" => {
-            let text = super::agent::sunset_highway::command(game, &args[1..]).unwrap_or_else(|e| e);
-            say(game, &text);
-        }
-        "baritone" | "b" => {
-            let text = super::sunset_baritone::command(game, &args[1..]).unwrap_or_else(|e| e);
+        "goto" | "follow" | "mine" | "excavate" | "highway" | "baritone" | "b" => {
+            // Starling calls handle_chat_input() while Screen::Chat is still open, before close_chat().
+            let was_chat = game.screen == super::Screen::Chat;
+            if was_chat {
+                game.screen = super::Screen::Playing;
+            }
+            let text = match cmd.as_str() {
+                "goto" => super::agent::sunset_goto::command(game, &args[1..]),
+                "follow" => super::agent::sunset_goto::follow_command(game, &args[1..]),
+                "mine" => super::agent::sunset_mine::command(game, &args[1..]),
+                "excavate" => super::agent::sunset_excavate::command(game, &args[1..]),
+                "highway" => super::agent::sunset_highway::command(game, &args[1..]),
+                _ => super::sunset_baritone::command(game, &args[1..]),
+            }
+            .unwrap_or_else(|e| e);
+            if was_chat {
+                game.screen = super::Screen::Chat;
+            }
             say(game, &text);
         }
         "help" | "commands" => {
