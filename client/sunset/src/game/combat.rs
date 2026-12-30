@@ -362,32 +362,35 @@ fn self_trap(game: &mut Game<'_>, m: &Module, just: bool) {
 
 fn listed_target_by_id(game: &Game<'_>, m: &Module, id: u32) -> Option<Target> {
     let own = own_id(game);
-    let players = other_players(game);
+    let player_ids: HashSet<u32> = other_players(game).into_iter().map(|pl| pl.id).collect();
     let mob = game.mobs.iter().find(|e| e.id == id && e.alive() && !e.removed && Some(e.id) != own && e.kind.id != "minecraft:armor_stand")?;
-    let t = mob_target(mob);
-    if !target_listed(m, &t) {
+    let target = mob_target(mob);
+    if !target_listed(m, &target) {
         return None;
     }
-    if t.player && !players.iter().any(|p| p.id == t.id) {
+    if target.player && !player_ids.contains(&target.id) {
         return None;
     }
-    Some(t)
+    Some(target)
 }
 
 fn listed_target(game: &Game<'_>, m: &Module, range: f64, priority: &str) -> Option<Target> {
     let eye = game.eye_position()?;
     let own = own_id(game);
-    let players = other_players(game);
-    let mut list: Vec<Target> = game
+    let player_ids: HashSet<u32> = other_players(game).into_iter().map(|pl| pl.id).collect();
+    let candidates: Vec<Target> = game
         .mobs
         .iter()
         .filter(|e| e.alive() && !e.removed && Some(e.id) != own && e.kind.id != "minecraft:armor_stand")
         .map(mob_target)
-        .filter(|t| {
-            t.health > 0.0
-                && dist(eye, t.pos) <= range
-                && target_listed(m, t)
-                && (!t.player || players.iter().any(|p| p.id == t.id))
+        .collect();
+    let mut list: Vec<Target> = candidates
+        .into_iter()
+        .filter(|target| {
+            target.health > 0.0
+                && dist(eye, target.pos) <= range
+                && target_listed(m, target)
+                && (!target.player || player_ids.contains(&target.id))
         })
         .collect();
     sort_targets(game, &mut list, priority);
