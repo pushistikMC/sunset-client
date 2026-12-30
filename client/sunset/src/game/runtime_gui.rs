@@ -712,6 +712,7 @@ pub(super) fn open_gui(game: &mut Game<'_>) {
     // The menu is drawn with the HUD: opened while F1 hides it, the HUD comes back.
     game.ui.hide_gui = false;
     game.keys.clear();
+    game.screen = Screen::Mod;
     game.capture(false);
     with(|s| {
         s.gui.open = true;
@@ -735,7 +736,8 @@ pub(super) fn close_gui(game: &mut Game<'_>) {
         mirror_gui(s);
     });
     save(game);
-    if game.screen == Screen::Playing {
+    if matches!(game.screen, Screen::Playing | Screen::Mod) {
+        game.screen = Screen::Playing;
         game.capture(true);
     }
 }

@@ -81,7 +81,7 @@ pub(super) fn hud(game: &mut Game<'_>, batch: &mut HudBatch, corners: &mut Corne
         // World labels use the open GUI's text scale too: one glyph size a frame, so Sunset's font is not rebuilt
         // twice a frame and the labels' glyphs are not taken from an atlas rebuilt under them.
         let real = batch.scale;
-        if game.screen == Screen::Playing && with(|s| s.gui.open && !s.gui.closing) {
+        if matches!(game.screen, Screen::Playing | Screen::Mod) && with(|s| s.gui.open && !s.gui.closing) {
             batch.scale = real * scale;
         }
         world_overlays(game, &cam, &mods, lw, &mut Painter { game, batch: &mut *batch });
@@ -349,7 +349,7 @@ pub(super) fn hud(game: &mut Game<'_>, batch: &mut HudBatch, corners: &mut Corne
         }
     });
     if with(|s| s.gui.open) {
-        if game.screen == Screen::Playing && game.player.is_some() {
+        if matches!(game.screen, Screen::Playing | Screen::Mod) && game.player.is_some() {
             game.capture(false);
             // The world dims behind the panels by Background dim (percent), the one fill behind them.
             let dim = LOOK[3].load(Ordering::Relaxed).min(100) * 255 / 100;

@@ -403,10 +403,10 @@ pub(super) fn post_tick(game: &mut Game<'_>) {
         horizon_client::keybinds::key_name(*k).is_some_and(|name| is_menu_key(game, name))
     });
     let was_menu_held = MENU_KEY_HELD.swap(menu_held, Ordering::Relaxed);
-    if menu_held && !was_menu_held && playing_now {
+    if menu_held && !was_menu_held {
         if gui_open() {
             close_gui(game);
-        } else {
+        } else if playing_now {
             open_gui(game);
         }
     }
