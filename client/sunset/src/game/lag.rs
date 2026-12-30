@@ -397,7 +397,7 @@ pub(super) fn enemy(game: &Game<'_>, range: f64, facing: bool) -> bool {
     let (Some(p), Some(eye), Some(me)) = (game.player.as_ref(), game.eye_position(), game.remote.as_ref().map(|r| r.entity_id as u32)) else {
         return false;
     };
-    let friends = sunset::with(|s| s.friends.clone());
+    let friends = sunset::active_friends();
     let (yaw, pitch) = (f64::from(game.yaw).to_radians(), f64::from(game.pitch).to_radians());
     let look = [-yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos()];
     game.mobs.iter().any(|m| {

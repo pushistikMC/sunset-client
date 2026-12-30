@@ -10,7 +10,7 @@
 // another module picked meanwhile stays. Every slot change, click and hit goes at the start of a tick, before its move
 // packet; a hit after a slot change or with a look the server does not have yet waits for the next tick.
 use super::Game;
-use super::sunset::{Category, Module, hold, look_at, turn, with};
+use super::sunset::{Category, Module, hold, is_active_friend_name, look_at, turn, with};
 use super::sunset_combat_control as control;
 use super::sunset_mace_policy::Smash;
 use super::sunset_melee as melee;
@@ -55,7 +55,9 @@ pub(super) fn defaults() -> Vec<Module> {
             .bool("Swap back", false)
             .num("Swap back delay (ms)", 50.0, 0.0, 500.0, 10.0)
             .bool("Expand hitbox", false)
-            .num("Hitbox expansion", 0.5, 0.0, 5.0, 0.1),
+            .num("Hitbox expansion", 0.5, 0.0, 5.0, 0.1)
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "player"),
     ]
 }
 
@@ -198,7 +200,7 @@ fn axe_slot(game: &Game<'_>) -> Option<usize> {
 }
 
 fn friend(game: &Game<'_>, id: u32) -> bool {
-    game.remote_player_name(id).is_some_and(|name| with(|s| s.friends.iter().any(|f| f.eq_ignore_ascii_case(name))))
+    game.remote_player_name(id).is_some_and(is_active_friend_name)
 }
 
 fn mob<'a>(game: &'a Game<'_>, id: u32) -> Option<&'a Mob> {
@@ -214,14 +216,19 @@ fn distance(game: &Game<'_>, mob: &Mob) -> f64 {
     game.player.as_ref().map_or(f64::INFINITY, |p| p.position.distance_squared(mob.position).sqrt())
 }
 
-// The nearest other player (no friend) by the flat distance, within `range`.
+// The nearest target matching Auto Mace's List mode/Entities (no friend) by flat distance, within `range`.
 fn nearest_flat(game: &Game<'_>, range: f64) -> Option<u32> {
     let p = game.player.as_ref()?;
     let own = super::sunset::own_id(game);
+    let m = module();
     game.mobs
         .iter()
-        .filter(|t| t.kind.id == "minecraft:player" && t.alive() && !t.removed && Some(t.id) != own)
-        .filter(|t| !friend(game, t.id) && !super::sunset_parity::fake(t.id))
+        .filter(|t| t.alive() && !t.removed && Some(t.id) != own && t.kind.id != "minecraft:armor_stand")
+        .filter(|t| {
+            let target = util::mob_target(t);
+            let listed = m.as_ref().map_or(t.kind.id == "minecraft:player", |m| util::target_listed(m, &target));
+            listed && (t.kind.id != "minecraft:player" || (!friend(game, t.id) && !super::sunset_parity::fake(t.id)))
+        })
         .filter_map(|t| {
             let d = (t.position.x - p.position.x).powi(2) + (t.position.z - p.position.z).powi(2);
             (d <= range * range).then_some((t.id, d))
@@ -230,11 +237,15 @@ fn nearest_flat(game: &Game<'_>, range: f64) -> Option<u32> {
         .map(|(id, _)| id)
 }
 
-// The player under the crosshair (in reach, before any block).
+// The target under the crosshair (in reach, before any block) matching List mode/Entities.
 fn crosshair(game: &Game<'_>) -> Option<u32> {
     let (index, distance, _) = game.mob_hit()?;
     let target = &game.mobs[index];
-    (game.before_block(distance) && target.kind.id == "minecraft:player").then_some(target.id)
+    let t = util::mob_target(target);
+    let listed = module().as_ref().map_or(target.kind.id == "minecraft:player", |m| util::target_listed(m, &t));
+    (game.before_block(distance) && listed && target.kind.id != "minecraft:armor_stand"
+        && (target.kind.id != "minecraft:player" || !friend(game, target.id)))
+        .then_some(target.id)
 }
 
 // Nothing solid between your eyes and theirs.

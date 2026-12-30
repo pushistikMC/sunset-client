@@ -75,7 +75,7 @@ pub(super) fn players(game: &Game<'_>) -> Option<(Vec<Target>, Vec<Target>)> {
     let p = game.player.as_ref()?;
     let feet = [p.position.x, p.position.y, p.position.z];
     let own = game.remote.as_ref()?.entity_id as u32;
-    let names = super::sunset::with(|s| s.friends.clone());
+    let names = super::sunset::active_friends();
     let focus =
         CONTEXT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|c| same(game, c)).and_then(|c| c.focus);
     let (mut targets, mut friends) = (Vec::new(), Vec::new());

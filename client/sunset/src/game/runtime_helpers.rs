@@ -172,10 +172,11 @@ pub(super) fn wanted(m: &Module, kind: Kind, id: &str) -> bool {
 }
 
 pub(super) fn is_friend(friends: &[String], names: &[(u32, String)], id: u32) -> bool {
-    names
-        .iter()
-        .find(|(i, _)| *i == id)
-        .is_some_and(|(_, n)| friends.iter().any(|f| f.eq_ignore_ascii_case(n)))
+    super::sunset::friends_enabled()
+        && names
+            .iter()
+            .find(|(i, _)| *i == id)
+            .is_some_and(|(_, n)| friends.iter().any(|f| f.eq_ignore_ascii_case(n)))
 }
 
 pub(super) fn look_at(eye: [f64; 3], at: [f64; 3]) -> (f32, f32) {

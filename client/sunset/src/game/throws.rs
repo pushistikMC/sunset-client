@@ -3,7 +3,7 @@
 // charges; Auto Gap's Auto pot. A throw goes at the start of a tick, before its move packet, once the server has its look from the last
 // one (asked a tick ahead); a hotbar item is held for it and the slot from before comes back at the start of a later
 // tick, never after a use in the same one; one slot change a tick.
-use super::sunset::{Module, hold, own_id, turn, with};
+use super::sunset::{Module, hold, is_active_friend_name, own_id, turn, with};
 use super::sunset_compat::SunsetGame as _;
 use super::sunset_rotation::Rng;
 use super::sunset_util::{self as util, OFFHAND};
@@ -895,7 +895,9 @@ pub(super) fn bomber_defaults() -> Vec<Module> {
             .pick("Swap mace", &["After throw", "At top", "Falling"])
             .bool("Smart mace", true)
             .num("Breach armour", 15.0, 0.0, 30.0, 1.0)
-            .bool("Players only", true),
+            .bool("Players only", true)
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "player"),
     ]
 }
 
@@ -960,11 +962,17 @@ fn bomb_target(game: &Game<'_>, m: &Module) -> Option<u32> {
     game.mobs
         .iter()
         .filter(|t| t.alive() && !t.removed && Some(t.id) != own && game.riding != Some(t.id) && t.kind.id != "minecraft:armor_stand")
-        .filter(|t| if t.kind.id == "minecraft:player" {
-            !bomb_friend(game, t.id) && !super::sunset_parity::fake(t.id)
-                && super::remote::sunset_combat_remote::player_mode(game, t.id) != Some(3)
-        } else {
-            !m.b("Players only")
+        .filter(|t| {
+            let target = util::mob_target(t);
+            if !util::target_listed(m, &target) {
+                return false;
+            }
+            if t.kind.id == "minecraft:player" {
+                !bomb_friend(game, t.id) && !super::sunset_parity::fake(t.id)
+                    && super::remote::sunset_combat_remote::player_mode(game, t.id) != Some(3)
+            } else {
+                true
+            }
         })
         .filter_map(|t| {
             let d = (t.position.x - p.position.x).hypot(t.position.z - p.position.z);
@@ -975,7 +983,7 @@ fn bomb_target(game: &Game<'_>, m: &Module) -> Option<u32> {
 }
 
 fn bomb_friend(game: &Game<'_>, id: u32) -> bool {
-    game.remote_player_name(id).is_some_and(|name| with(|s| s.friends.iter().any(|f| f.eq_ignore_ascii_case(name))))
+    game.remote_player_name(id).is_some_and(is_active_friend_name)
 }
 
 // The run ends: the slot from before back (when the mace was taken), and a second's rest before the next.

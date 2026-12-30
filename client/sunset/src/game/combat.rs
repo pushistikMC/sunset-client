@@ -45,7 +45,9 @@ pub(super) fn defaults() -> Vec<Module> {
             .pick("Top blocks", &["Full", "Face", "Top", "None"])
             .pick("Bottom blocks", &["Platform", "Full", "Single", "None"])
             .bool("Self toggle", true)
-            .bool("Rotate", true),
+            .bool("Rotate", true)
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "player"),
         Module::new("Self Web", Combat, "Places webs on you.")
             .pick("Mode", &["Normal", "Smart"])
             .num("Range", 3.0, 1.0, 7.0, 0.5)
@@ -63,7 +65,9 @@ pub(super) fn defaults() -> Vec<Module> {
             .bool("Rotate", true)
             .bool("Only when falling", false)
             .num("Max webs per fall", 1.0, 1.0, 10.0, 1.0)
-            .text("Web key", "None"),
+            .text("Web key", "None")
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "player"),
         Module::new("Aim Assist", Combat, "Helps your aim.")
             // Simple turns you toward the target on its own; the Duelkit mode only adds to your mouse.
             .pick("Mode", &["Simple", "Duelkit", "Clicks only"])
@@ -76,6 +80,8 @@ pub(super) fn defaults() -> Vec<Module> {
             .bool("Strafe increase", false)
             .bool("Players", true)
             .bool("Hostiles", true)
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "")
             .num("Pull", 0.4, 0.0, 2.0, 0.05)
             .num("Stickiness", 0.25, 0.0, 0.9, 0.05)
             .num("Tracking", 0.5, 0.0, 1.0, 0.05)
@@ -354,8 +360,38 @@ fn self_trap(game: &mut Game<'_>, m: &Module, just: bool) {
 
 // ---- Auto Trap
 
-fn target_by_id(game: &Game<'_>, id: u32) -> Option<Target> {
-    other_players(game).into_iter().find(|t| t.id == id)
+fn listed_target_by_id(game: &Game<'_>, m: &Module, id: u32) -> Option<Target> {
+    let own = own_id(game);
+    let players = other_players(game);
+    let mob = game.mobs.iter().find(|e| e.id == id && e.alive() && !e.removed && Some(e.id) != own && e.kind.id != "minecraft:armor_stand")?;
+    let t = mob_target(mob);
+    if !target_listed(m, &t) {
+        return None;
+    }
+    if t.player && !players.iter().any(|p| p.id == t.id) {
+        return None;
+    }
+    Some(t)
+}
+
+fn listed_target(game: &Game<'_>, m: &Module, range: f64, priority: &str) -> Option<Target> {
+    let eye = game.eye_position()?;
+    let own = own_id(game);
+    let players = other_players(game);
+    let mut list: Vec<Target> = game
+        .mobs
+        .iter()
+        .filter(|e| e.alive() && !e.removed && Some(e.id) != own && e.kind.id != "minecraft:armor_stand")
+        .map(mob_target)
+        .filter(|t| {
+            t.health > 0.0
+                && dist(eye, t.pos) <= range
+                && target_listed(m, t)
+                && (!t.player || players.iter().any(|p| p.id == t.id))
+        })
+        .collect();
+    sort_targets(game, &mut list, priority);
+    list.into_iter().next()
 }
 
 fn bad_target(game: &Game<'_>, t: &Option<Target>, range: f64) -> bool {
@@ -378,9 +414,9 @@ fn auto_trap(game: &mut Game<'_>, m: &Module, just: bool) {
         return;
     };
     let range = m.n("Target range");
-    let mut target = target_id.and_then(|id| target_by_id(game, id));
+    let mut target = target_id.and_then(|id| listed_target_by_id(game, m, id));
     if bad_target(game, &target, range) {
-        target = player_target(game, range, m.p("Priority"));
+        target = listed_target(game, m, range, m.p("Priority"));
         cs(|c| c.auto_trap_target = target.as_ref().map(|t| t.id));
         if target.is_none() {
             // Everything placed and nobody left to trap.
@@ -507,9 +543,9 @@ fn self_web(game: &mut Game<'_>, m: &Module) {
 fn auto_web(game: &mut Game<'_>, m: &Module) {
     let range = m.n("Target range");
     let id = cs(|c| c.web_target);
-    let mut target = id.and_then(|i| target_by_id(game, i));
+    let mut target = id.and_then(|i| listed_target_by_id(game, m, i));
     if bad_target(game, &target, range) {
-        target = player_target(game, range, m.p("Priority"));
+        target = listed_target(game, m, range, m.p("Priority"));
         cs(|c| c.web_target = target.as_ref().map(|t| t.id));
     }
     let Some(t) = target else {
@@ -932,7 +968,14 @@ impl<'a> Aim<'a, '_> {
     // players and hostile mobs as chosen. Friends, bots (Anti bot) and teammates (Ignore teams) are left alone.
     fn matches(&self, e: &Mob) -> bool {
         let player = e.kind.id == "minecraft:player";
-        let wanted = if player { self.m.b("Players") } else { e.hostile() && self.m.b("Hostiles") };
+        let of_kind = if player { self.m.b("Players") } else { e.hostile() && self.m.b("Hostiles") };
+        let list = self.m.t("Entities").trim();
+        let wanted = if list.is_empty() {
+            of_kind
+        } else {
+            let hit = super::sunset_aura::entity_listed(list, &mob_target(e));
+            if self.m.p("List mode") == "Blacklist" { of_kind && !hit } else { of_kind || hit }
+        };
         wanted
             && Some(e.id) != self.own
             && combat_eligible(self.game, self.m, e)

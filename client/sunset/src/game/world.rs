@@ -611,7 +611,7 @@ fn bow_aimbot(game: &mut Game<'_>, m: &Module) {
     let range = m.n("Range");
     let (list, blacklist) = (m.t("Entities").to_owned(), m.p("List mode") == "Blacklist");
     let own = game.remote.as_ref().map(|r| r.entity_id as u32);
-    let friends = super::sunset::with(|s| s.friends.clone());
+    let friends = super::sunset::active_friends();
     let names = game.remote_player_names();
     let mut cands: Vec<Target> = every_living(game)
         .into_iter()

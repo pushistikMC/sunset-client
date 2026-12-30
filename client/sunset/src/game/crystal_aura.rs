@@ -43,6 +43,8 @@ pub(super) fn defaults() -> Vec<Module> {
             .num("Target range", 10.0, 1.0, 16.0, 0.5)
             .num("Max target distance", 12.0, 1.0, 20.0, 0.5)
             .num("Movement tolerance", 3.0, 1.0, 8.0, 1.0)
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "player")
             .group("Damage")
             .num("Min damage", 6.0, 0.0, 36.0, 0.5)
             .num("Max self damage", 8.0, 0.0, 36.0, 0.5)
@@ -753,7 +755,13 @@ fn own_ping(game: &Game<'_>) -> i32 {
 }
 // Every player that may be attacked (not you, a friend, a bot Antibot caught, a teammate or one in creative), however far.
 fn enemies(game: &Game<'_>) -> Vec<Target> {
-    game.mobs.iter().filter(|mob| util::blast_enemy(game, mob)).map(util::mob_target).collect()
+    let m = with(|s| s.module(NAME).cloned());
+    game.mobs
+        .iter()
+        .filter(|mob| util::blast_enemy(game, mob))
+        .map(util::mob_target)
+        .filter(|t| m.as_ref().is_none_or(|m| util::target_listed(m, t)))
+        .collect()
 }
 fn nearest(game: &Game<'_>, list: &[Target]) -> Option<Target> {
     let feet = util::player_pos(game)?;

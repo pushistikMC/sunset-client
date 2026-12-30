@@ -801,11 +801,30 @@ pub(super) fn snapshot() -> Arc<Vec<Module>> {
     })
 }
 
+pub(super) static FRIENDS_ENABLED: AtomicBool = AtomicBool::new(true);
+
+pub(super) fn friends_enabled() -> bool {
+    FRIENDS_ENABLED.load(Ordering::Relaxed)
+}
+
+pub(super) fn active_friends() -> Vec<String> {
+    if friends_enabled() {
+        with(|s| s.friends.clone())
+    } else {
+        Vec::new()
+    }
+}
+
+pub(super) fn is_active_friend_name(name: &str) -> bool {
+    friends_enabled() && with(|s| s.friends.iter().any(|f| f.eq_ignore_ascii_case(name)))
+}
+
 pub(super) fn sync_flags(s: &mut State) {
     if let Some(list) = s.module("ClickGUI").map(|m| super::sunset_picker::chosen(m.t("Friends")).into_iter().map(str::to_owned).collect()) {
         s.friends = list;
     }
     let g = s.module("ClickGUI");
+    FRIENDS_ENABLED.store(g.is_none_or(|m| m.b("Ignore friends")), Ordering::Relaxed);
     OLED_THEME.store(g.is_some_and(|m| m.p("Theme") == "OLED"), Ordering::Relaxed);
     let style = g.map_or("", |m| m.p("Style"));
     super::sunset_dashboard::set_on(style == "Dashboard" || style == "Dashboard (Legacy)", style == "Dashboard (Legacy)");

@@ -57,7 +57,7 @@ impl Checked {
 pub(super) fn not_in_profiles(key: &str) -> bool {
     // Sunset Presence is only ever set by hand: a shared profile can't turn sharing on (or analytics off). ClickGUI's
     // switch is whether the menu is open (mirror_gui), never a profile's.
-    matches!(key.trim(), "clickgui.friends" | "clickgui.on" | "panic.on") || key.trim().starts_with("sunsetpresence.")
+    matches!(key.trim(), "clickgui.friends" | "clickgui.ignorefriends" | "clickgui.on" | "panic.on") || key.trim().starts_with("sunsetpresence.")
 }
 
 pub(super) fn merged_modules(text: &str) -> std::borrow::Cow<'_, str> {

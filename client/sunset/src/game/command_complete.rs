@@ -436,9 +436,16 @@ fn movement_preset(_: &dyn Source, before: &[&str], _: &str) -> Step {
 }
 
 fn friend(src: &dyn Source, before: &[&str], _: &str) -> Step {
-    const SUBS: &[(&str, &str)] = &[("add", "make a player a friend"), ("remove", "no longer a friend"), ("list", "your friends")];
+    const SUBS: &[(&str, &str)] = &[
+        ("add", "make a player a friend"),
+        ("remove", "no longer a friend"),
+        ("list", "your friends"),
+        ("toggle", "turn ignoring friends on or off"),
+        ("on", "ignore friends in modules"),
+        ("off", "stop ignoring friends"),
+    ];
     match (lower(before.first()).as_str(), before.len()) {
-        (_, 0) => ordered(words(SUBS), "add|remove|list [name]", "Friend: use add, remove or list, not"),
+        (_, 0) => ordered(words(SUBS), "add|remove|list|toggle|on|off [name]", "Friend: use add, remove, list, toggle, on or off, not"),
         ("add", 1) => {
             let friends = src.friends();
             let list = src

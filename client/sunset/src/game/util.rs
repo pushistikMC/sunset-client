@@ -149,6 +149,11 @@ pub(super) fn kind_wanted(of_kind: bool, list: &str, blacklist: bool, id: &str) 
     if blacklist { of_kind && !listed(list, id) } else { of_kind || listed(list, id) }
 }
 
+// Whether `t` passes a module's `List mode` / `Entities` filter (supports `@all`, `@player`, `@hostile`, `@passive`).
+pub(super) fn target_listed(m: &Module, t: &Target) -> bool {
+    super::sunset_aura::entity_listed(m.t("Entities"), t) != (m.p("List mode") == "Blacklist")
+}
+
 pub(super) fn toggle_off(game: &mut Game<'_>, name: &str) {
     if let Some(i) = with(|s| s.find(name)) {
         if with(|s| s.modules[i].on) {
@@ -482,7 +487,7 @@ pub(super) fn mob_target(m: &horizon_client::mobs::Mob) -> Target {
 // Every other player the client knows of, friends and bots (the shared Anti bot classification) left out.
 pub(super) fn other_players(game: &Game<'_>) -> Vec<Target> {
     let names = game.remote_player_names();
-    let friends = with(|s| s.friends.clone());
+    let friends = super::sunset::active_friends();
     game.mobs
         .iter()
         .filter(|m| m.kind.id == "minecraft:player" && m.alive() && !m.removed && !super::sunset_antibot::blocked(m.id))
@@ -525,7 +530,7 @@ fn hurtable(game: &Game<'_>, mob: &horizon_client::mobs::Mob) -> bool {
     let Some(name) = game.remote_player_name(mob.id) else {
         return false;
     };
-    if with(|s| s.friends.iter().any(|friend| friend.eq_ignore_ascii_case(name))) {
+    if super::sunset::is_active_friend_name(name) {
         return false;
     }
     horizon_client::scoreboard::teams_allow_damage(
@@ -621,8 +626,7 @@ pub(super) fn combat_eligible(game: &Game<'_>, m: &Module, mob: &horizon_client:
     if [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z].iter().any(|v| !v.is_finite())
         || lo.x >= hi.x || lo.y >= hi.y || lo.z >= hi.z
     { return false; }
-    !player || !game.remote_player_name(mob.id).is_some_and(|name|
-        with(|s| s.friends.iter().any(|friend| friend.eq_ignore_ascii_case(name))))
+    !player || !game.remote_player_name(mob.id).is_some_and(super::sunset::is_active_friend_name)
 }
 
 pub(super) const PRIORITIES: &[&str] = &["Lowest distance", "Highest distance", "Lowest health", "Closest angle"];

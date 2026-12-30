@@ -59,7 +59,9 @@ pub(super) fn defaults() -> Vec<Module> {
             .num("Shortest charge delay (ms)", 20.0, 0.0, 500.0, 10.0)
             .num("Longest charge delay (ms)", 60.0, 0.0, 500.0, 10.0)
             .num("Shortest detonate delay (ms)", 40.0, 0.0, 500.0, 10.0)
-            .num("Longest detonate delay (ms)", 120.0, 0.0, 500.0, 10.0),
+            .num("Longest detonate delay (ms)", 120.0, 0.0, 500.0, 10.0)
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "player"),
     ]
 }
 
@@ -208,8 +210,10 @@ fn slot_for(game: &Game<'_>, step: Step) -> Option<usize> {
 
 // Bound population processing as well as explosion work. Overflow fails closed
 // so a crowded world cannot silently drop a protected player from safety checks.
-fn players(game: &Game<'_>, _m: &Module) -> Option<(Vec<Target>, Vec<Target>)> {
-    tactics::players(game)
+fn players(game: &Game<'_>, m: &Module) -> Option<(Vec<Target>, Vec<Target>)> {
+    let (mut targets, friends) = tactics::players(game)?;
+    targets.retain(|t| util::target_listed(m, t));
+    Some((targets, friends))
 }
 fn optimistic(p: [i32; 3], targets: &[Target]) -> f64 {
     let at = p.map(|v| f64::from(v) + 0.5);

@@ -856,6 +856,44 @@ pub(super) fn run(game: &mut Game<'_>, args: &[&str]) {
         "friend" | "friends" | "f" => {
             let sub = args.get(1).map(|s| s.to_ascii_lowercase());
             match (sub.as_deref(), args.get(2)) {
+                (Some("toggle"), _) => {
+                    let on = with(|s| {
+                        let next = !s.module("ClickGUI").is_none_or(|m| m.b("Ignore friends"));
+                        if let Some(m) = s.modules.iter_mut().find(|m| m.name == "ClickGUI") {
+                            if let Some(set) = m.settings.iter_mut().find(|st| st.name == "Ignore friends") {
+                                set.value = Value::Bool(next);
+                            }
+                        }
+                        sync_flags(s);
+                        next
+                    });
+                    save(game);
+                    say(game, &format!("Friends: {}.", if on { "on (ignored by modules)" } else { "off" }));
+                }
+                (Some("on" | "enable"), _) => {
+                    with(|s| {
+                        if let Some(m) = s.modules.iter_mut().find(|m| m.name == "ClickGUI") {
+                            if let Some(set) = m.settings.iter_mut().find(|st| st.name == "Ignore friends") {
+                                set.value = Value::Bool(true);
+                            }
+                        }
+                        sync_flags(s);
+                    });
+                    save(game);
+                    say(game, "Friends: on (ignored by modules).");
+                }
+                (Some("off" | "disable"), _) => {
+                    with(|s| {
+                        if let Some(m) = s.modules.iter_mut().find(|m| m.name == "ClickGUI") {
+                            if let Some(set) = m.settings.iter_mut().find(|st| st.name == "Ignore friends") {
+                                set.value = Value::Bool(false);
+                            }
+                        }
+                        sync_flags(s);
+                    });
+                    save(game);
+                    say(game, "Friends: off.");
+                }
                 (Some("add"), Some(name)) => {
                     with(|s| {
                         if !s.friends.iter().any(|f| f.eq_ignore_ascii_case(name)) {
@@ -875,8 +913,9 @@ pub(super) fn run(game: &mut Game<'_>, args: &[&str]) {
                     say(game, &format!("{name} is no longer a friend."));
                 }
                 _ => {
+                    let on = if friends_enabled() { "on" } else { "off" };
                     let list = with(|s| s.friends.join(", "));
-                    say(game, &format!("Friends: {}", if list.is_empty() { "none" } else { &list }));
+                    say(game, &format!("Friends ({on}): {}", if list.is_empty() { "none" } else { &list }));
                 }
             }
         }

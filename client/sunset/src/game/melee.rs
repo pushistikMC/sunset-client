@@ -4,7 +4,7 @@
 // components, packets and spear ray. The mace is Auto Mace's (auto_mace.rs).
 use crate::game::sunset_compat::SunsetExtra as _;
 use crate::game::sunset_compat::SunsetGame as _;
-use super::sunset::{Canvas, Category, Module, gui_open, hold, try_turn_then, with};
+use super::sunset::{Canvas, Category, Module, gui_open, hold, is_active_friend_name, try_turn_then, with};
 use super::sunset_combat_control as control;
 use super::sunset_melee_policy::{self as policy, SlotLease};
 use super::sunset_util as util;
@@ -271,7 +271,7 @@ fn available_item<'a>(game: &'a Game<'_>, slot: usize) -> Option<&'a ItemStack> 
 
 fn known_friend(game: &Game<'_>, id: u32) -> bool {
     game.mobs.iter().any(|m| m.id == id && m.kind.id == "minecraft:player")
-        && game.remote_player_name(id).is_some_and(|name| with(|s| s.friends.iter().any(|f| f.eq_ignore_ascii_case(name))))
+        && game.remote_player_name(id).is_some_and(is_active_friend_name)
 }
 
 fn enemy(game: &Game<'_>, mob: &Mob, mobs: bool) -> bool {

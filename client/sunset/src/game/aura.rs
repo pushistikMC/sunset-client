@@ -458,7 +458,7 @@ fn stab_hits(game: &Game<'_>, m: &Module, eye: [f64; 3], look: (f32, f32), t: &T
         (min, max.min(m.n("Range") as f32), REACH.hitbox_margin),
         |from, to| super::spear::sunset_combat_collision::clip(game, from, to),
     );
-    let friends = super::sunset::with(|s| s.friends.clone());
+    let friends = super::sunset::active_friends();
     let friend = |id: u32| game.remote_player_name(id).is_some_and(|n| friends.iter().any(|f| f.eq_ignore_ascii_case(n)));
     hits.iter().any(|(i, _)| game.mobs[*i].id == t.id) && !hits.iter().any(|(i, _)| friend(game.mobs[*i].id))
 }

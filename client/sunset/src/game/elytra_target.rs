@@ -35,7 +35,9 @@ pub(super) fn defaults() -> Vec<Module> {
             .bool("Auto firework", true)
             .num("Firework distance", 16.0, 3.0, 100.0, 1.0)
             .num("Firework delay", 10.0, 1.0, 50.0, 1.0)
-            .bool("Sync with Kill Aura", true),
+            .bool("Sync with Kill Aura", true)
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "player"),
     ]
 }
 
@@ -88,7 +90,7 @@ fn pick(game: &Game<'_>, m: &Module, eye: [f64; 3], held: Option<u32>) -> Option
     let mut list: Vec<Target> = util::every_living(game)
         .into_iter()
         .filter(|t| {
-            t.player
+            util::target_listed(m, t)
                 && Some(t.id) != own
                 && dist(eye, steer::aim_point(t.lo, t.hi, false)) <= range
                 && game.mobs.iter().find(|mob| mob.id == t.id).is_some_and(|mob| super::sunset_aura::target_filters(game, &aura, mob, t))

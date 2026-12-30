@@ -15,7 +15,7 @@
 use crate::game::sunset_compat::SunsetGame as _;
 
 use super::{Game, Screen};
-use super::sunset::{Out, with};
+use super::sunset::{Out, active_friends, with};
 use horizon_protocol::packets::play::{Clientbound, Serverbound};
 use ::sunset_core::lifecycle::RUNTIME;
 use std::cell::Cell;
@@ -972,7 +972,7 @@ pub(super) struct Entity {
 pub(super) fn entities(game: &Game<'_>) -> Vec<Entity> {
     let here = me(game).map_or([0.0; 3], |m| m.pos);
     let own = super::sunset::own_id(game);
-    let friends = with(|s| s.friends.clone());
+    let friends = active_friends();
     let mut out: Vec<Entity> = game
         .mobs
         .iter()

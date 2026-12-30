@@ -36,7 +36,9 @@ pub(super) fn defaults() -> Vec<Module> {
             .bool("Hole up", true)
             .num("Self trap below HP", 12.0, 0.0, 36.0, 1.0)
             .num("Pearl below HP", 8.0, 0.0, 20.0, 1.0)
-            .bool("Learn rivals", true),
+            .bool("Learn rivals", true)
+            .pick("List mode", &["Whitelist", "Blacklist"])
+            .text("Entities", "player"),
     ]
 }
 
@@ -245,7 +247,14 @@ pub(super) fn tick(game: &mut Game<'_>, mods: &[Module]) {
     let target = game
         .mobs
         .iter()
-        .filter(|mob| Some(mob.id) != me && util::player_enemy(game, mob))
+        .filter(|mob| {
+            Some(mob.id) != me
+                && mob.alive()
+                && !mob.removed
+                && mob.kind.id != "minecraft:armor_stand"
+                && util::target_listed(m, &util::mob_target(mob))
+                && (mob.kind.id != "minecraft:player" || util::player_enemy(game, mob))
+        })
         .map(util::mob_target)
         .filter(|t| game.player.as_ref().is_some_and(|p| util::dist([p.position.x, p.position.y, p.position.z], t.pos) <= range))
         .min_by(|a, b| {
