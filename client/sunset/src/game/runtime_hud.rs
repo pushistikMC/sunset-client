@@ -81,7 +81,7 @@ pub(super) fn hud(game: &mut Game<'_>, batch: &mut HudBatch, corners: &mut Corne
         // World labels use the open GUI's text scale too: one glyph size a frame, so Sunset's font is not rebuilt
         // twice a frame and the labels' glyphs are not taken from an atlas rebuilt under them.
         let real = batch.scale;
-        if matches!(game.screen, Screen::Playing | Screen::Mod) && with(|s| s.gui.open && !s.gui.closing) {
+        if game.screen == Screen::Mod && with(|s| s.gui.open && !s.gui.closing) {
             batch.scale = real * scale;
         }
         world_overlays(game, &cam, &mods, lw, &mut Painter { game, batch: &mut *batch });
@@ -334,9 +334,13 @@ pub(super) fn hud(game: &mut Game<'_>, batch: &mut HudBatch, corners: &mut Corne
         }
     }
     let queued_presses = std::mem::take(&mut *PENDING_GUI_PRESS.lock().unwrap_or_else(|e| e.into_inner()));
+    let queued_wheel = std::mem::take(&mut *PENDING_GUI_WHEEL.lock().unwrap_or_else(|e| e.into_inner()));
     if with(|s| s.gui.open) {
         for button in queued_presses {
             gui_press(game, button);
+        }
+        if queued_wheel != 0.0 {
+            gui_wheel(game, queued_wheel);
         }
     }
     let mut gui_shapes = Vec::new();
@@ -349,7 +353,7 @@ pub(super) fn hud(game: &mut Game<'_>, batch: &mut HudBatch, corners: &mut Corne
         }
     });
     if with(|s| s.gui.open) {
-        if matches!(game.screen, Screen::Playing | Screen::Mod) && game.player.is_some() {
+        if game.screen == Screen::Mod && game.player.is_some() {
             game.capture(false);
             // The world dims behind the panels by Background dim (percent), the one fill behind them.
             let dim = LOOK[3].load(Ordering::Relaxed).min(100) * 255 / 100;
@@ -358,13 +362,7 @@ pub(super) fn hud(game: &mut Game<'_>, batch: &mut HudBatch, corners: &mut Corne
             }
             draw_gui(game, &mods, w / scale, h / scale, 1.0 / (batch.scale * scale), &mut gui_shapes);
         } else {
-            with(|s| {
-                s.gui.open = false;
-                s.gui.drag = None;
-                s.gui.editor = None;
-                s.gui.window = None;
-                mirror_gui(s);
-            });
+            close_gui(game);
         }
     }
     let game = &*game;

@@ -341,6 +341,14 @@ pub(super) fn bind_event(event: &winit::event::WindowEvent) {
     if matches!(event, WindowEvent::Focused(false) | WindowEvent::CloseRequested | WindowEvent::Destroyed) {
         release_binds();
     }
+    if gui_open() && let WindowEvent::MouseWheel { delta, .. } = event {
+        let y = match delta {
+            winit::event::MouseScrollDelta::LineDelta(_, y) => *y,
+            winit::event::MouseScrollDelta::PixelDelta(pos) => pos.y as f32 / 24.0,
+        };
+        *PENDING_GUI_WHEEL.lock().unwrap_or_else(|e| e.into_inner()) += y;
+        return;
+    }
     let (name, pressed, synthetic) = match event {
         WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
             // Escape and Caps Lock by their meaning, as Horizon's keymap takes them.

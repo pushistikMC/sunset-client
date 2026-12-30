@@ -1306,6 +1306,11 @@ def rewrite_starling_compat(folder: Path, native: dict) -> None:
             text = text.replace("input: input_ordinal(kind),", "input: sunrise_gameplay_common::game::remote::input_ordinal(kind),")
         if rel == "src/game/runtime_tick.rs":
             text = text.replace("game.destroy_delay = game.destroy_delay.min(wait);\n", "")
+        if rel == "src/mixins/tick.rs":
+            text = text.replace(
+                "crate::game::sunset::post_tick(game);",
+                "crate::game::sunset::pre_tick(game);\n    crate::game::sunset::post_tick(game);",
+            )
         if rel == "src/game/hud_place.rs":
             text = text.replace(
                 "Place::Corner(Corner::ALL.into_iter().find(|c| c.label() == choice).unwrap_or(default))",

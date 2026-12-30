@@ -701,6 +701,7 @@ pub(super) static MENU_KEY_HELD: std::sync::atomic::AtomicBool = std::sync::atom
 pub(super) static ESC_KEY_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub(super) static PENDING_GUI_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub(super) static PENDING_GUI_PRESS: std::sync::Mutex<Vec<winit::event::MouseButton>> = std::sync::Mutex::new(Vec::new());
+pub(super) static PENDING_GUI_WHEEL: std::sync::Mutex<f32> = std::sync::Mutex::new(0.0);
 
 pub(super) fn open_gui(game: &mut Game<'_>) {
     if !running() { return; }
